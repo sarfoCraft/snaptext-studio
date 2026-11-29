@@ -1,5 +1,6 @@
 /*
   X-Content-Type-Options: nosniff
+  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   X-Permitted-Cross-Domain-Policies: none
@@ -7,7 +8,13 @@
   Strict-Transport-Security: max-age=31536000
 
 /assets/js/*
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
 
 /assets/css/*
   Cache-Control: public, max-age=604800, immutable

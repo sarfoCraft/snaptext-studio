@@ -1,5 +1,7 @@
 /* Monetag standalone Push Notifications zone 12374210.
-   This imports provider-hosted code; its runtime behaviour must be reviewed with the provider. */
+   This worker imports provider-hosted code and must not be registered manually.
+   The site loads the provider tag only after separate user opt-in and browser permission.
+   Review the provider-hosted worker behaviour and terms before enabling this feature. */
 self.options = {
     "domain": "3nbf4.com",
     "zoneId": 12374210

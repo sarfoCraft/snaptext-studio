@@ -1,6 +1,6 @@
 # WordToPDF.fun
 
-A static, browser-based document tools website for Word, PDF, OCR and image workflows.
+A static, browser-based document tools website for PDF, Word, OCR and image workflows.
 
 ## Hosting target
 
@@ -16,14 +16,14 @@ Do not change the existing Cloudflare build settings unless your project current
 
 ## Included
 
-- Homepage positioned as a general PDF, Word and image tools hub.
-- 13 current tool pages.
-- About, Contact, Privacy Policy and Terms pages.
-- Articles and guides.
-- SEO titles, descriptions, canonical URLs, Open Graph metadata, Schema.org JSON-LD, `robots.txt` and `sitemap.xml`.
-- Cloudflare Pages `_redirects` rules for legacy tool URLs.
-- Cloudflare Pages `_headers`.
-- Adsterra 300 × 250 banners on 19 selected pages and Hostinger affiliate placements. Monetag browser Push (zone 12374210) is enabled; In-Page Push is disabled. On mobile, the homepage banner appears inline between Document Scanner and QR Code Generator. See `AD-PLACEMENT-AUDIT.md` and `ADS-SETUP-GUIDE.md`.
+- 40 tool pages: 32 implemented tool pages and 8 informational Coming Soon pages.
+- Homepage, tools directory, articles and guides, About, Contact, Privacy Policy and Terms pages.
+- SEO titles, descriptions, canonical URLs, Open Graph metadata, Schema.org JSON-LD, `robots.txt`, `sitemap.xml`, Cloudflare `_redirects` and `_headers`.
+- Coming Soon pages are `noindex,follow` until their functionality and useful content are ready.
+- Adsterra banner placeholders on selected pages and Hostinger affiliate placements, both held until advertising opt-in.
+- Monetag browser Push is gated behind advertising opt-in, a separate notification choice and granted browser permission. In-Page Push is disabled.
+- Google Analytics is loaded on the homepage only after separate analytics opt-in.
+- The basic preference control is first-party and is not a Google-certified CMP or IAB TCF implementation.
 
 ## Safe deployment workflow
 
@@ -32,7 +32,7 @@ Do not change the existing Cloudflare build settings unless your project current
 3. Copy the **contents** of the extracted folder into the repository root. Do not upload the ZIP itself or create an extra nested folder.
 4. Commit the changes to a separate testing branch first.
 5. Let Cloudflare Pages create a preview deployment.
-6. Test redirects, all converters, articles, ads and mobile layout on the preview.
+6. Test redirects, all 40 tool pages, articles, consent choices, ads and mobile layout on the preview.
 7. Merge into the configured production branch only after the preview passes.
 
 See `DEPLOYMENT-CHECKLIST.txt` for the full checklist.
@@ -48,34 +48,31 @@ See `DEPLOYMENT-CHECKLIST.txt` for the full checklist.
 - **OCR:** recognition can contain errors. Review names, numbers and important text.
 - Files are processed in the browser by the supplied runtime. This static build does not include a server-side upload service, user accounts, database or cloud file storage.
 
-## Owner actions before production
+## Advertising and privacy
 
-- Confirm that `info@wordtopdf.fun` is monitored, or replace it with the support address you actively check.
-- Add the exact Adsterra seller record to `ads.txt` from the publisher dashboard. Do not invent IDs.
-- Review Privacy Policy and Terms against actual services and target visitors.
-- Confirm the Adsterra zone is active and approved for `wordtopdf.fun`.
-- Review applicable consent requirements and configure a suitable consent-management platform if required.
-- Test every converter with non-sensitive sample files on desktop and mobile.
-- Submit `https://wordtopdf.fun/sitemap.xml` to Google Search Console after production deployment.
+- The central monetization switch is `assets/js/monetization-config.js`. Set `enabled: false` before an AdSense review, deploy to a preview, and verify that no Adsterra, Monetag or Hostinger requests are made.
+- Adsterra and Hostinger placements are not loaded or shown until the visitor allows advertising.
+- Monetag Push also requires a separate notification opt-in and browser permission. The root `/sw.js` still imports provider-hosted code; keep push disabled if you do not want that dependency.
+- Google Analytics is separate from the advertising switch and loads only after the visitor separately allows analytics.
+- The built-in consent panel is a basic first-party preference gate, not a certified CMP. Configure a Google-certified CMP / IAB TCF integration where required before serving personalized ads.
+- `ads.txt` contains comments only. Add the exact seller line from the Adsterra publisher dashboard. Do not guess publisher IDs or use an ad zone ID as a seller ID.
+- External CDN script versions are pinned and have `crossorigin`/`no-referrer`, but SRI hashes are not yet included. Add verified SHA-384 hashes or self-host reviewed copies before production hardening.
+- Actual ad serving, approval, fill rate and account-level settings must be checked in the publisher dashboards.
 
-## Advertising
+## Custom PDF engine
 
-- A single switch controls Adsterra, Monetag and Hostinger affiliate placements: `assets/js/monetization-config.js`.
-- Keep `enabled: true` for normal monetization. Set `enabled: false` before an AdSense review to suppress the provider ad tags and affiliate placements. The site also attempts to unsubscribe and unregister the matching `/sw.js` service worker on the next page visit.
-- Google Analytics is separate and is not controlled by this advertising switch.
-- Adsterra 300 × 250 banner: retained on 19 selected pages. On mobile homepage, it is moved inline between Document Scanner and QR Code Generator.
-- No ads are intentionally placed inside upload, conversion, progress or download controls.
-- Actual ad serving, approval, fill rate and dashboard-level settings must be verified by the site owner.
+The repository includes **WordToPDF Engine v0.2.2**, an original JavaScript parser/writer prototype at `/engine-lab/`. It supports selected PDF structures, filters, basic text extraction, page operations, active-action sanitization, shared-resource pruning and BMP Unicode text generation with the included licensed DejaVu Sans font.
 
-## Important
+The custom engine is experimental and is not wired into the production converters. It is not a complete ISO 32000 implementation. Page removal is not secure redaction and page-subset operations may drop annotations, forms, outlines and other structures that cannot yet be safely remapped. Read `ENGINE-STATUS.md` before testing.
 
-This package is a static website source update. It has not been deployed to your Cloudflare Pages production project. Preview and live browser testing are still required.
+Run the dependency-free Node test suite with Node.js 18+:
 
-## AdSense and privacy checks before applying
+```bash
+node engine-tests/run.js
+```
 
-- The current build uses Adsterra inline banner placements on selected pages. Monetag browser Push Notifications are enabled; In-Page Push is disabled to prevent the previous floating ad format. The homepage mobile banner appears between Document Scanner and QR Code Generator.
-- The Monetag root service worker is restored. When Push or all ads are disabled, the site attempts to unsubscribe and unregister its matching `/sw.js` registration on the next visit. Remote code and browser permission prompts require real-device testing.
-- Google Analytics 4 is present on the homepage source only. Review GA4 data-retention, Google Signals, advertising and consent settings in the GA4 account.
-- No consent-management platform is included in this source package. Choose and configure an appropriate CMP; a Google-certified CMP integrated with IAB TCF is required for personalized Google ads to users in the EEA, UK and Switzerland. The ad toggle is not a CMP and does not replace visitor consent.
-- `ads.txt` intentionally contains no seller IDs. Add only exact authorized seller records supplied by Adsterra or Google. Never guess IDs.
-- Third-party ad network and analytics account settings cannot be changed from this source code.
+## Audit and remaining owner tasks
+
+- `AUDIT-FIXES-v0.2.2.md` records the latest security fixes and checks. `PERFORMANCE-OPTIMIZATION-v0.2.2.md` records lazy-loading, caching and local performance measurements.
+- `PENDING-ACCOUNT-SETUP.md` lists the account-specific tasks that source code cannot complete, including the exact ads.txt seller record, certified CMP configuration, SRI and live browser checks.
+- This package has not been deployed to your Cloudflare Pages production project. Preview, live browser testing and PageSpeed Insights are still required. Static source measurements are not a substitute for field Core Web Vitals.

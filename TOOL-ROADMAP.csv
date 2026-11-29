@@ -1,0 +1,28 @@
+Tool,URL,Status,Competitor exact URL keyword records
+PDF to JPG,/pdf-to-jpg/,Implemented - preview test required,461
+Rotate PDF,/rotate-pdf/,Implemented - preview test required,50
+Remove PDF Pages,/remove-pdf-pages/,Implemented - preview test required,140
+Organize PDF,/organize-pdf/,Implemented - preview test required,127
+Add PDF Page Numbers,/add-pdf-page-numbers/,Implemented - preview test required,43
+Edit PDF,/edit-pdf/,Browser implementation - preview test required,334
+Unlock PDF,/unlock-pdf/,Coming Soon - public noindex; private development implementation retained separately,273
+Translate PDF,/translate-pdf/,Coming Soon - public noindex; private development implementation retained separately,250
+PDF to Excel,/pdf-to-excel/,Browser implementation - preview test required,222
+Excel to PDF,/excel-to-pdf/,Coming Soon - public noindex; private development implementation retained separately,132
+Sign PDF,/sign-pdf/,Browser implementation - preview test required,119
+PDF to PowerPoint,/pdf-to-powerpoint/,Browser implementation - preview test required,114
+OCR PDF,/ocr-pdf/,Browser implementation - preview test required,111
+PowerPoint to PDF,/powerpoint-to-pdf/,Coming Soon - public noindex; private development implementation retained separately,98
+HTML to PDF,/html-to-pdf/,Coming Soon - public noindex; private development implementation retained separately,64
+Crop PDF,/crop-pdf/,Browser implementation - preview test required,62
+Repair PDF,/repair-pdf/,Coming Soon - public noindex; private development implementation retained separately,60
+Protect PDF,/protect-pdf/,Coming Soon - public noindex; private development implementation retained separately,57
+Watermark PDF,/watermark-pdf/,Browser implementation - preview test required,36
+PDF to PDF/A,/pdf-to-pdfa/,Coming Soon - public noindex; private development implementation retained separately,24
+Compare PDF,/compare-pdf/,Browser implementation - preview test required,24
+Fill PDF Forms,/pdf-forms/,Browser implementation - preview test required,20
+Redact PDF,/redact-pdf/,Browser implementation - preview test required,18
+Summarize PDF,/summarize-pdf/,Browser implementation - preview test required,15
+PDF to Markdown,/pdf-to-markdown/,Browser implementation - preview test required,6
+JPG to Word,/jpg-to-word/,Browser implementation - preview test required,87
+JPG to Excel,/jpg-to-excel/,Browser implementation - preview test required,34
