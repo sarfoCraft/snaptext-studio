@@ -62,6 +62,19 @@
     var observer = new MutationObserver(function () { revealAd(); });
     var timeoutId;
     var finished = false;
+    var placeholder = code.querySelector('.wtd-ad-placeholder');
+    if (!placeholder) {
+      placeholder = document.createElement('p');
+      placeholder.className = 'wtd-ad-placeholder';
+      placeholder.setAttribute('role', 'status');
+      placeholder.setAttribute('aria-live', 'polite');
+      placeholder.textContent = 'Advertisement loading…';
+      code.appendChild(placeholder);
+    }
+    // Reserve the known 300x250 space before the third-party creative loads.
+    // This reduces layout shifts that can move nearby controls under an ad.
+    slot.hidden = false;
+    placement.classList.add('is-ad-loading');
 
     function revealAd() {
       if (finished) return true;
@@ -72,9 +85,13 @@
 
       if (!frame.hasAttribute('title')) frame.setAttribute('title', 'Advertisement');
       frame.style.display = 'block';
+      frame.style.width = '300px';
+      frame.style.height = '250px';
       frame.style.maxWidth = '100%';
       frame.style.border = '0';
+      if (placeholder && placeholder.parentNode) placeholder.remove();
       slot.hidden = false;
+      placement.classList.remove('is-ad-loading', 'is-ad-empty');
       placement.classList.add('is-ad-loaded');
       finished = true;
       observer.disconnect();
@@ -98,6 +115,9 @@
         if (timeoutId) window.clearTimeout(timeoutId);
         slot.__wtdAdTimeout = null;
         slot.dataset.adStatus = 'network-error';
+        if (placeholder && placeholder.isConnected) placeholder.textContent = 'Advertisement could not be loaded.';
+        placement.classList.remove('is-ad-loading');
+        placement.classList.add('is-ad-empty');
       }, { once: true });
     }
 
@@ -109,8 +129,11 @@
         slot.__wtdAdTimeout = null;
         slot.dataset.wtdAdObserver = 'false';
         slot.dataset.adStatus = 'no-fill-or-timeout';
-        // Keep the ad placement and provider markup intact. A later consent
-        // change can retry the same slot without rebuilding the page.
+        if (placeholder && placeholder.isConnected) placeholder.textContent = 'No advertisement available.';
+        placement.classList.remove('is-ad-loading');
+        placement.classList.add('is-ad-empty');
+        // Keep the reserved slot stable and the provider placeholder intact.
+        // A later consent change can retry without rebuilding the page.
       }
     }, 30000);
     slot.__wtdAdTimeout = timeoutId;
@@ -142,7 +165,29 @@
       '/image-converter/',
       '/background-remover/',
       '/document-scanner/',
-      '/qr-code-generator/'
+      '/qr-code-generator/',
+      '/extract-pdf-pages/',
+      '/pdf-to-text/',
+      '/merge-pdf-and-images/',
+      '/remove-blank-pdf-pages/',
+      '/add-blank-pages-to-pdf/',
+      '/pdf-reader/',
+      '/download-pdf-from-url/',
+      '/image-compressor/',
+      '/image-resizer/',
+      '/excel-to-jpg/',
+      '/pdf-to-google-docs/',
+      '/pdf-signature-validator/',
+      '/delete-pages-from-word/',
+      '/jpg-to-pdf/',
+      '/png-to-pdf/',
+      '/pdf-to-png/',
+      '/compress-pdf-to-100kb/',
+      '/compress-pdf-to-200kb/',
+      '/compress-pdf-to-500kb/',
+      '/highlight-pdf/',
+      '/insert-image-into-pdf/',
+      '/add-text-to-pdf/'
     ];
 
     var isHome = path === '/';
@@ -156,7 +201,7 @@
     if (!document.querySelector('link[data-hostinger-affiliate-css]')) {
       var css = document.createElement('link');
       css.rel = 'stylesheet';
-      css.href = '/assets/css/hostinger-affiliate.css?v=20261129-v022speed1';
+      css.href = '/assets/css/hostinger-affiliate.css?v=20261130-adsense1';
       css.setAttribute('data-hostinger-affiliate-css', '');
       css.addEventListener('load', function () { document.documentElement.classList.add('wtd-hostinger-css-ready'); }, { once: true });
       document.head.appendChild(css);
@@ -239,10 +284,12 @@
       addHostingerAffiliatePlacement();
     } else {
       document.querySelectorAll('.wtd-ad-placement').forEach(function (placement) {
-        placement.classList.remove('is-ad-loaded');
+        placement.classList.remove('is-ad-loaded', 'is-ad-loading', 'is-ad-empty');
         var slot = placement.querySelector('.wtd-ad-slot');
         if (slot) {
           slot.hidden = true;
+          var placeholder = slot.querySelector('.wtd-ad-placeholder');
+          if (placeholder) placeholder.remove();
           if (slot.__wtdAdObserver) slot.__wtdAdObserver.disconnect();
           if (slot.__wtdAdTimeout) window.clearTimeout(slot.__wtdAdTimeout);
           slot.__wtdAdObserver = null;
