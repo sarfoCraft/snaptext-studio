@@ -2,12 +2,13 @@
 
 ## Strategy applied
 
-This build uses two formats:
+This build uses three advertising formats/integrations:
 
 - **Adsterra 300 × 250 display banners** on 19 selected high-intent pages. Each banner appears after the main tool workspace or opening content.
 - **Monetag standalone browser Push Notifications**, zone `12374210`, installed on active HTML pages with a matching root-level `sw.js` file.
+- **Monetag In-Page Push**, zone `12374409`, installed on the homepage only.
 
-The old Monetag In-Page Push (Banner) zone `12364901` is removed. Push Notifications are separate from on-page banner ads and depend on browser notification permission.
+The old Monetag In-Page Push zone `12364901` is removed. Push Notifications are separate from on-page banner ads and depend on browser notification permission.
 
 ## Adsterra pages
 
@@ -47,7 +48,7 @@ The same zone is reused across selected pages. Confirm in the Adsterra dashboard
 - Root file: `/sw.js`
 - Service-worker script imported by that file: `https://3nbf4.com/act/files/service-worker.min.js?r=sw`
 
-The supplied tag is installed on active HTML pages. The old service-worker cleanup code has been removed so the site does not unregister Monetag's new `/sw.js`. The previous zone `12363986` is no longer configured.
+The supplied tag is loaded on configured HTML pages only while monetization is enabled. In normal mode, the site leaves Monetag's `/sw.js` registration in place. When monetization is disabled for an ad-free review, the local controller attempts to unsubscribe and unregister that matching service worker. The previous zone `12363986` is no longer configured.
 
 ## Mobile behavior
 
@@ -56,17 +57,23 @@ The supplied tag is installed on active HTML pages. The old service-worker clean
 - On mobile tool pages, the actual upload/conversion workspace appears before the marketing illustration and supporting copy.
 - Monetag Push Notifications are browser notifications, not a fixed on-page banner. Visitors control permission through their browser.
 
+## Temporary ad-free review mode
+
+All Adsterra, Monetag and Hostinger affiliate placements use a central switch in `assets/js/monetization-config.js`. Keep `enabled: true` for normal operation. Before an AdSense review, set it to `false`, deploy the preview, and verify in browser DevTools Network that no requests go to `bauval.org`, `5gvci.com` or `nap5k.com`. The disabled mode also removes affiliate placements and attempts to unsubscribe/unregister the site's matching `/sw.js` push worker. Google Analytics is separate. Set the switch back to `true` after the review if you want to restore the existing monetization.
+
+This switch is not a consent-management platform and does not replace any consent requirements.
+
 ## ads.txt and privacy
 
 The root `/ads.txt` file contains comments only because the exact Adsterra seller record was not supplied. Add the seller line exactly as shown in the Adsterra dashboard. Do not guess publisher IDs, seller IDs, account types or certification IDs.
 
-The Privacy Policy now describes Adsterra banners and Monetag Push Notifications. This starter policy is not legal advice or a certified consent-management platform. Check consent requirements for visitor regions and configure a suitable consent-management solution where required.
+The Privacy Policy now describes Adsterra banners, both Monetag formats and the Hostinger affiliate promotion. This starter policy is not legal advice or a certified consent-management platform. Check consent requirements for visitor regions and configure a suitable consent-management solution where required.
 
 ## Testing checklist
 
 1. Extract this ZIP and copy its contents into the repository root. Do not upload the ZIP itself.
 2. Deploy to a Cloudflare Pages preview before production.
-3. View page source and confirm Monetag zone `12374210` appears once on active pages.
+3. With `enabled: true`, verify Monetag zone `12374210` loads on configured pages and homepage In-Page Push zone `12374409` loads only on the homepage.
 4. Confirm `/sw.js` loads and the browser registers it successfully.
 5. Test Push Notifications with browser permission in the default or undecided state. If permission was previously denied, reset it in browser site settings before retesting.
 6. Confirm the Adsterra `bauval.org` request loads and an iframe is inserted when inventory is available.

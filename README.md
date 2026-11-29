@@ -23,7 +23,7 @@ Do not change the existing Cloudflare build settings unless your project current
 - SEO titles, descriptions, canonical URLs, Open Graph metadata, Schema.org JSON-LD, `robots.txt` and `sitemap.xml`.
 - Cloudflare Pages `_redirects` rules for legacy tool URLs.
 - Cloudflare Pages `_headers`.
-- Adsterra 300 × 250 banners on 19 selected pages and Monetag standalone Push Notifications (zone `12374210`) with a root-level service worker. See `AD-PLACEMENT-AUDIT.md` and `ADS-SETUP-GUIDE.md`.
+- Adsterra 300 × 250 banners on 19 selected pages, Monetag Push Notifications (zone `12374210`), homepage-only Monetag In-Page Push (zone `12374409`), and Hostinger affiliate placements. See `AD-PLACEMENT-AUDIT.md` and `ADS-SETUP-GUIDE.md`.
 
 ## Safe deployment workflow
 
@@ -50,7 +50,7 @@ See `DEPLOYMENT-CHECKLIST.txt` for the full checklist.
 
 ## Owner actions before production
 
-- Replace the Contact page support/privacy email placeholder with a monitored address.
+- Confirm that `info@wordtopdf.fun` is monitored, or replace it with the support address you actively check.
 - Add the exact Adsterra seller record to `ads.txt` from the publisher dashboard. Do not invent IDs.
 - Review Privacy Policy and Terms against actual services and target visitors.
 - Confirm the Adsterra and Monetag zones are active and approved for `wordtopdf.fun`.
@@ -60,6 +60,9 @@ See `DEPLOYMENT-CHECKLIST.txt` for the full checklist.
 
 ## Advertising
 
+- A single switch controls Adsterra, Monetag and Hostinger affiliate placements: `assets/js/monetization-config.js`.
+- Keep `enabled: true` for normal monetization. Set `enabled: false` before an AdSense review to suppress the provider ad tags and affiliate placements. The site also attempts to unsubscribe and unregister its matching Monetag `/sw.js` service worker on the next page visit.
+- Google Analytics is separate and is not controlled by this advertising switch.
 - Adsterra 300 × 250 banner: retained on 19 selected pages.
 - Monetag standalone browser Push Notifications, zone `12374210`: installed on active HTML pages with the matching root-level `sw.js` service worker.
 - The old In-Page Push zone `12364901` and legacy service-worker zone `12363986` have been replaced.
@@ -69,3 +72,12 @@ See `DEPLOYMENT-CHECKLIST.txt` for the full checklist.
 ## Important
 
 This package is a static website source update. It has not been deployed to your Cloudflare Pages production project. Preview and live browser testing are still required.
+
+## AdSense and privacy checks before applying
+
+- The current build includes Adsterra banner advertising, Monetag Push Notifications zone 12374210, and a homepage-only Monetag In-Page Push zone 12374409. These are disclosed in the Privacy Policy and controlled by `assets/js/monetization-config.js`.
+- The Monetag root service worker (`sw.js`) imports provider-hosted code. Its runtime behaviour is controlled by the provider and cannot be audited from this repository alone. Test notifications, pop-ups, redirects, navigation and network requests in a clean browser before applying for AdSense.
+- Google Analytics 4 is present on the homepage source only. Review GA4 data-retention, Google Signals, advertising and consent settings in the GA4 account.
+- No consent-management platform is included in this source package. Choose and configure an appropriate CMP; a Google-certified CMP integrated with IAB TCF is required for personalized Google ads to users in the EEA, UK and Switzerland. The ad toggle is not a CMP and does not replace visitor consent.
+- `ads.txt` intentionally contains no seller IDs. Add only exact authorized seller records supplied by Adsterra or Google. Never guess IDs.
+- Third-party ad network and analytics account settings cannot be changed from this source code.

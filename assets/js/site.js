@@ -1,5 +1,7 @@
 (function () {
   'use strict';
+  var monetizationConfig = window.WordToPDFMonetizationConfig || {};
+  var monetizationEnabled = monetizationConfig.enabled === true;
   var toggle = document.getElementById('themeToggle');
   var icon = document.getElementById('themeIcon');
   function getStoredTheme() {
@@ -47,7 +49,7 @@
 
   // Show an Adsterra placement only after its tag inserts an iframe.
   // If the tag is blocked or no ad is returned, remove the empty slot.
-  document.querySelectorAll('.wtd-ad-placement .wtd-ad-slot[hidden]').forEach(function (slot) {
+  if (monetizationEnabled) document.querySelectorAll('.wtd-ad-placement .wtd-ad-slot[hidden]').forEach(function (slot) {
     var placement = slot.closest('.wtd-ad-placement');
     var code = slot.querySelector('.wtd-ad-code');
     if (!placement || !code) return;
@@ -100,6 +102,7 @@
   // One Hostinger affiliate banner on the homepage, tool pages and guide pages.
   // Legal, contact, about and 404 pages are intentionally excluded.
   function addHostingerAffiliatePlacement() {
+    if (!monetizationEnabled) return;
     var path = (window.location.pathname || '/')
       .replace(/\/index\.html$/i, '/')
       .replace(/\/?$/, '/');

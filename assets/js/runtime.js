@@ -48,7 +48,7 @@
     document.body.appendChild(link);
     link.click();
     link.remove();
-    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1800);
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
   }
 
   function canvasBlob(canvas, type, quality) {
@@ -60,11 +60,62 @@
     });
   }
 
+  var MAX_IMAGE_PIXELS = 25000000;
+  var MAX_BATCH_IMAGE_PIXELS = 100000000;
+  var MAX_BATCH_BYTES = 100 * 1024 * 1024;
+  var MAX_MERGE_BYTES = 150 * 1024 * 1024;
+
   function validateFile(file, types, maxBytes) {
     if (!file) throw new Error('Choose a file first.');
     var extension = (file.name.split('.').pop() || '').toLowerCase();
     if (types.indexOf(extension) === -1) throw new Error('This file type is not supported.');
     if (maxBytes && file.size > maxBytes) throw new Error('This file is too large for this browser tool.');
+    if (!file.size) throw new Error('This file is empty. Choose another file.');
+  }
+
+  function fileSignatureMatches(extension, bytes) {
+    function ascii(offset, value) {
+      for (var i = 0; i < value.length; i++) if (bytes[offset + i] !== value.charCodeAt(i)) return false;
+      return true;
+    }
+    if (extension === 'pdf') return ascii(0, '%PDF-');
+    if (extension === 'docx') return bytes[0] === 0x50 && bytes[1] === 0x4b && [0x03, 0x05, 0x07].indexOf(bytes[2]) !== -1;
+    if (extension === 'jpg' || extension === 'jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    if (extension === 'png') return bytes[0] === 0x89 && ascii(1, 'PNG') && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+    if (extension === 'gif') return ascii(0, 'GIF87a') || ascii(0, 'GIF89a');
+    if (extension === 'webp') return ascii(0, 'RIFF') && ascii(8, 'WEBP');
+    if (extension === 'bmp') return ascii(0, 'BM');
+    return false;
+  }
+
+  async function validateFileContent(file, types, maxBytes) {
+    validateFile(file, types, maxBytes);
+    var extension = (file.name.split('.').pop() || '').toLowerCase();
+    var header = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    if (!fileSignatureMatches(extension, header)) {
+      throw new Error('The file contents do not match the selected file type. Choose a genuine ' + extension.toUpperCase() + ' file.');
+    }
+    return true;
+  }
+
+  async function validateImageFile(file, maxBytes) {
+    await validateFileContent(file, ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'], maxBytes || 20 * 1024 * 1024);
+    var bitmap;
+    try { bitmap = await createImageBitmap(file); }
+    catch (error) { throw new Error('This image could not be decoded. Try another image file.'); }
+    var pixels = bitmap.width * bitmap.height;
+    var tooLarge = bitmap.width > 12000 || bitmap.height > 12000 || pixels > MAX_IMAGE_PIXELS;
+    if (bitmap.close) bitmap.close();
+    if (tooLarge) throw new Error('This image has very large dimensions. Use an image with no more than 25 megapixels and 12,000 pixels on either side.');
+    return pixels;
+  }
+
+  function validateBatchSize(files, maxTotalBytes, label) {
+    var total = files.reduce(function (sum, file) { return sum + (file ? file.size : 0); }, 0);
+    if (total > maxTotalBytes) {
+      var mb = Math.round(maxTotalBytes / (1024 * 1024));
+      throw new Error((label || 'Selected files') + ' exceed the combined ' + mb + ' MB limit. Choose fewer or smaller files.');
+    }
   }
 
 
@@ -92,7 +143,8 @@
     });
   }
 
-  // Small IndexedDB handoff lets the crop tool send an image to the OCR page without uploading it.
+  // Local IndexedDB handoff. Cropped images expire after one hour and are cleaned on tool-page visits.
+  var TRANSFER_TTL_MS = 60 * 60 * 1000;
   var transfer = {
     open: function () {
       return new Promise(function (resolve, reject) {
@@ -101,17 +153,37 @@
         request.onupgradeneeded = function () {
           if (!request.result.objectStoreNames.contains('files')) request.result.createObjectStore('files');
         };
-        request.onsuccess = function () { resolve(request.result); };
+        request.onsuccess = function () {
+          request.result.onversionchange = function () { request.result.close(); };
+          resolve(request.result);
+        };
         request.onerror = function () { reject(request.error); };
+      });
+    },
+    cleanup: async function () {
+      var db = await transfer.open();
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction('files', 'readwrite');
+        var store = tx.objectStore('files');
+        var request = store.get('crop');
+        request.onsuccess = function () {
+          var record = request.result;
+          if (record && (!record.createdAt || Date.now() - record.createdAt > TRANSFER_TTL_MS)) store.delete('crop');
+        };
+        request.onerror = function () { db.close(); reject(request.error); };
+        tx.oncomplete = function () { db.close(); resolve(true); };
+        tx.onerror = function () { db.close(); reject(tx.error); };
+        tx.onabort = function () { db.close(); reject(tx.error || new Error('Could not clean temporary browser storage.')); };
       });
     },
     save: async function (blob) {
       var db = await transfer.open();
       return new Promise(function (resolve, reject) {
         var tx = db.transaction('files', 'readwrite');
-        tx.objectStore('files').put(blob, 'crop');
+        tx.objectStore('files').put({ blob: blob, createdAt: Date.now(), contentType: blob.type || 'image/png' }, 'crop');
         tx.oncomplete = function () { db.close(); resolve(true); };
         tx.onerror = function () { db.close(); reject(tx.error); };
+        tx.onabort = function () { db.close(); reject(tx.error || new Error('Could not save the temporary crop.')); };
       });
     },
     take: async function () {
@@ -120,11 +192,17 @@
         var tx = db.transaction('files', 'readwrite');
         var store = tx.objectStore('files');
         var request = store.get('crop');
-        var result;
-        request.onsuccess = function () { result = request.result || null; store.delete('crop'); };
+        var result = null;
+        request.onsuccess = function () {
+          var record = request.result;
+          if (record && record.blob && record.createdAt && Date.now() - record.createdAt <= TRANSFER_TTL_MS) result = record.blob;
+          // Remove both consumed records and legacy records without a verifiable creation time.
+          if (record) store.delete('crop');
+        };
         request.onerror = function () { db.close(); reject(request.error); };
         tx.oncomplete = function () { db.close(); resolve(result); };
         tx.onerror = function () { db.close(); reject(tx.error); };
+        tx.onabort = function () { db.close(); reject(tx.error || new Error('Could not retrieve the temporary crop.')); };
       });
     }
   };
@@ -150,7 +228,7 @@
         return;
       }
       try {
-        validateFile(file, ['docx'], 25 * 1024 * 1024);
+        await validateFileContent(file, ['docx'], 25 * 1024 * 1024);
         busy('wordPdfBtn', true, 'Preparing document…');
         status('wordPdfStatus', 'Reading DOCX content…');
         var mammoth = requireLibrary('DOCX reader', window.mammoth);
@@ -232,10 +310,11 @@
       if (!file) return;
       var ocrWorker = null;
       try {
-        validateFile(file, ['pdf'], 50 * 1024 * 1024);
+        await validateFileContent(file, ['pdf'], 50 * 1024 * 1024);
         busy('pdfWordBtn', true, 'Extracting text…');
         status('pdfWordStatus', 'Opening PDF pages…');
         var pdf = await loadPdfJs(file);
+        if (pdf.numPages > 100) throw new Error('This PDF has more than 100 pages. Split it into smaller files before converting.');
         var docx = requireLibrary('Word exporter', window.docx);
         var paragraphs = [];
         var foundText = false;
@@ -262,19 +341,36 @@
           });
           if (current.trim()) lines.push(current.trim());
 
-          if (!lines.length) {
-            if (!ocrWorker) {
-              var tesseract = requireLibrary('OCR engine', window.Tesseract);
-              ocrWorker = await tesseract.createWorker($('pdfWordLanguage') ? $('pdfWordLanguage').value : 'eng', 1);
+          // A scanned page can contain a small selectable item (for example,
+          // a page number) while the main text is only an image. OCR sparse
+          // pages as well as pages with no selectable text.
+          var selectableTextLength = lines.join(' ').replace(/\s+/g, ' ').trim().length;
+          if (selectableTextLength < 60) {
+            var canvas = null;
+            try {
+              if (!ocrWorker) {
+                var tesseract = requireLibrary('OCR engine', window.Tesseract);
+                ocrWorker = await tesseract.createWorker($('pdfWordLanguage') ? $('pdfWordLanguage').value : 'eng', 1);
+              }
+              status('pdfWordStatus', 'Running OCR on scanned or mixed-content page ' + pageNo + ' of ' + pdf.numPages + '…');
+              var viewport = page.getViewport({ scale: 1.5 });
+              canvas = document.createElement('canvas');
+              canvas.width = Math.ceil(viewport.width);
+              canvas.height = Math.ceil(viewport.height);
+              await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+              var ocr = await ocrWorker.recognize(canvas);
+              var ocrLines = (ocr.data.text || '').split(/\r?\n/).map(function (line) { return line.trim(); }).filter(Boolean);
+              var ocrTextLength = ocrLines.join(' ').replace(/\s+/g, ' ').trim().length;
+              if (ocrTextLength > selectableTextLength) lines = ocrLines;
+            } catch (ocrError) {
+              // Preserve any selectable text if the optional OCR engine fails.
+              // If the page has no text at all, allow the conversion to report
+              // the OCR error rather than silently returning an empty page.
+              if (!lines.length) throw ocrError;
+              status('pdfWordStatus', 'OCR was unavailable on page ' + pageNo + '; keeping its selectable text.');
+            } finally {
+              if (canvas) { canvas.width = 0; canvas.height = 0; }
             }
-            status('pdfWordStatus', 'Running OCR on scanned page ' + pageNo + ' of ' + pdf.numPages + '…');
-            var viewport = page.getViewport({ scale: 1.5 });
-            var canvas = document.createElement('canvas');
-            canvas.width = Math.ceil(viewport.width);
-            canvas.height = Math.ceil(viewport.height);
-            await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
-            var ocr = await ocrWorker.recognize(canvas);
-            lines = (ocr.data.text || '').split(/\r?\n/).map(function (line) { return line.trim(); }).filter(Boolean);
           }
           if (lines.length) foundText = true;
           if (pageNo > 1) {
@@ -312,7 +408,7 @@
       var file = $('pdfImagesInput').files && $('pdfImagesInput').files[0];
       if (!file) return;
       try {
-        validateFile(file, ['pdf'], 50 * 1024 * 1024);
+        await validateFileContent(file, ['pdf'], 50 * 1024 * 1024);
         busy('pdfImagesBtn', true, 'Rendering pages…');
         var pdf = await loadPdfJs(file);
         if (pdf.numPages > 150) throw new Error('This PDF has more than 150 pages. Split it into smaller files first.');
@@ -359,13 +455,18 @@
       if (!files.length) return;
       try {
         if (files.length > 50) throw new Error('Choose 50 images or fewer at a time.');
+        validateBatchSize(files, MAX_BATCH_BYTES, 'Selected images');
         var PDFDocument = requireLibrary('PDF tools', window.PDFLib).PDFDocument;
         busy('imagesPdfBtn', true, 'Building PDF…');
         var pdf = await PDFDocument.create();
+        var totalImagePixels = 0;
         for (var i = 0; i < files.length; i++) {
           status('imagesPdfStatus', 'Adding image ' + (i + 1) + ' of ' + files.length + '…');
           var file = files[i];
-          validateFile(file, ['jpg', 'jpeg', 'png', 'webp', 'bmp'], 20 * 1024 * 1024);
+          totalImagePixels += await validateImageFile(file, 20 * 1024 * 1024);
+          if (totalImagePixels > MAX_BATCH_IMAGE_PIXELS) {
+            throw new Error('Selected images exceed the combined 100-megapixel limit. Choose fewer or smaller images to protect browser memory.');
+          }
           var bytes = await file.arrayBuffer();
           var image;
           if (file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name)) image = await pdf.embedJpg(bytes);
@@ -397,13 +498,17 @@
       if (files.length < 2) return;
       try {
         if (files.length > 20) throw new Error('Choose 20 PDFs or fewer at a time.');
+        validateBatchSize(files, MAX_MERGE_BYTES, 'Selected PDFs');
         busy('mergePdfBtn', true, 'Merging PDFs…');
         var PDFDocument = requireLibrary('PDF tools', window.PDFLib).PDFDocument;
         var merged = await PDFDocument.create();
+        var totalPages = 0;
         for (var i = 0; i < files.length; i++) {
-          validateFile(files[i], ['pdf'], 50 * 1024 * 1024);
+          await validateFileContent(files[i], ['pdf'], 50 * 1024 * 1024);
           status('mergePdfStatus', 'Adding file ' + (i + 1) + ' of ' + files.length + '…');
           var source = await PDFDocument.load(await files[i].arrayBuffer(), { ignoreEncryption: false });
+          totalPages += source.getPageCount();
+          if (totalPages > 300) throw new Error('These PDFs contain more than 300 pages combined. Merge fewer pages at a time.');
           var pages = await merged.copyPages(source, source.getPageIndices());
           pages.forEach(function (page) { merged.addPage(page); });
         }
@@ -443,7 +548,7 @@
       var file = $('splitPdfInput').files && $('splitPdfInput').files[0];
       if (!file) return;
       try {
-        validateFile(file, ['pdf'], 50 * 1024 * 1024);
+        await validateFileContent(file, ['pdf'], 50 * 1024 * 1024);
         busy('splitPdfBtn', true, 'Extracting pages…');
         var source = await loadPdfLib(file);
         var pagesInput = $('splitPagesInput');
@@ -474,7 +579,7 @@
       var file = $('compressPdfInput').files && $('compressPdfInput').files[0];
       if (!file) return;
       try {
-        validateFile(file, ['pdf'], 50 * 1024 * 1024);
+        await validateFileContent(file, ['pdf'], 50 * 1024 * 1024);
         busy('compressPdfBtn', true, 'Rendering pages…');
         var pdf = await loadPdfJs(file);
         if (pdf.numPages > 80) throw new Error('This PDF has more than 80 pages. Split it into smaller files first.');
@@ -520,6 +625,7 @@
       if (!files.length) return;
       try {
         if (files.length > 50) throw new Error('Choose 50 images or fewer at a time.');
+        validateBatchSize(files, MAX_BATCH_BYTES, 'Selected images');
         busy('imageConvertBtn', true, 'Converting images…');
         var mime = $('imageFormatSelect').value;
         var extension = mime === 'image/png' ? 'png' : 'jpg';
@@ -527,7 +633,7 @@
         var zip = files.length > 1 ? new JSZip() : null;
         var single = null;
         for (var i = 0; i < files.length; i++) {
-          validateFile(files[i], ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'], 20 * 1024 * 1024);
+          await validateImageFile(files[i], 20 * 1024 * 1024);
           status('imageConvertStatus', 'Converting image ' + (i + 1) + ' of ' + files.length + '…');
           var bitmap = await createImageBitmap(files[i]);
           var canvas = document.createElement('canvas');
@@ -565,7 +671,7 @@
       var file = input.files && input.files[0];
       if (!file) return;
       try {
-        validateFile(file, ['jpg', 'jpeg', 'png', 'webp', 'bmp'], 20 * 1024 * 1024);
+        await validateImageFile(file, 20 * 1024 * 1024);
         var bitmap = await createImageBitmap(file);
         var maxSide = 1200;
         var scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
@@ -640,7 +746,8 @@
       var worker = null;
       try {
         if (files.length > 20) throw new Error('Choose 20 images or fewer at a time.');
-        files.forEach(function (file) { validateFile(file, ['jpg', 'jpeg', 'png', 'webp', 'bmp'], 20 * 1024 * 1024); });
+        validateBatchSize(files, MAX_BATCH_BYTES, 'Selected images');
+        for (var checkIndex = 0; checkIndex < files.length; checkIndex++) await validateImageFile(files[checkIndex], 20 * 1024 * 1024);
         busy('batchOcrBtn', true, 'Preparing OCR…');
         var tesseract = requireLibrary('OCR engine', window.Tesseract);
         var language = $('batchOcrLanguage').value;
@@ -680,10 +787,10 @@
     var cropper = null;
     var objectUrl = null;
     var image = $('cropPreview');
-    input.addEventListener('change', function () {
+    input.addEventListener('change', async function () {
       var file = input.files && input.files[0];
       if (!file) return;
-      try { validateFile(file, ['jpg', 'jpeg', 'png', 'webp', 'bmp'], 20 * 1024 * 1024); }
+      try { await validateImageFile(file, 20 * 1024 * 1024); }
       catch (error) { status('cropStatus', error.message, 'error'); return; }
       if (cropper) { cropper.destroy(); cropper = null; }
       if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -819,13 +926,12 @@
       els.ocrBtnText.textContent = value ? 'Extracting text…' : 'Extract text from image';
       [els.browseBtn, els.pasteBtn, els.captureBtn].forEach(function (button) { if (button) button.disabled = value; });
     }
-    function setImage(file) {
-      if (!file || !file.type || file.type.indexOf('image/') !== 0) {
-        toast('Choose a valid image file.');
-        return;
-      }
-      if (file.size > 20 * 1024 * 1024) {
-        toast('Choose an image smaller than 20 MB.');
+    async function setImage(file) {
+      if (!file) return;
+      try {
+        await validateImageFile(file, 20 * 1024 * 1024);
+      } catch (error) {
+        toast(error.message || 'Choose a valid image file.');
         return;
       }
       currentFile = file;
@@ -833,7 +939,7 @@
       currentUrl = URL.createObjectURL(file);
       els.imagePreview.src = currentUrl;
       els.fileName.textContent = file.name || 'Pasted screenshot';
-      els.fileMeta.textContent = Math.max(1, Math.round(file.size / 1024)) + ' KB · ' + file.type.replace('image/', '').toUpperCase();
+      els.fileMeta.textContent = Math.max(1, Math.round(file.size / 1024)) + ' KB · ' + (file.type ? file.type.replace('image/', '').toUpperCase() : 'IMAGE');
       els.previewWrap.classList.remove('hidden');
       els.dropzone.classList.add('has-image');
       els.ocrBtn.disabled = working;
@@ -943,9 +1049,14 @@
       if (!text.trim()) return;
       var win = window.open('', '_blank');
       if (!win) { toast('Allow pop-ups to export the PDF.'); return; }
-      var dir = /[\u0600-\u06FF\u0750-\u077F]/u.test(text) ? 'rtl' : 'ltr';
+      var hasArabicScript = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/u.test(text);
+      var dir = hasArabicScript ? 'rtl' : 'ltr';
+      var selectedLanguage = (els.languageSelect.value || 'eng').toLowerCase();
+      var documentLanguage = hasArabicScript
+        ? (selectedLanguage.indexOf('urd') !== -1 ? 'ur' : 'ar')
+        : (selectedLanguage.indexOf('hin') !== -1 ? 'hi' : selectedLanguage.indexOf('spa') !== -1 ? 'es' : selectedLanguage.indexOf('fra') !== -1 ? 'fr' : selectedLanguage.indexOf('deu') !== -1 ? 'de' : 'en');
       win.document.open();
-      win.document.write('<!doctype html><html lang="en" dir="' + dir + '"><head><meta charset="utf-8"><title>WordToPDF OCR Document</title><style>body{font:12pt/1.7 Arial,sans-serif;padding:20mm;color:#202a3b}main{max-width:760px;margin:auto;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}@page{margin:18mm}@media print{body{padding:0}}</style></head><body><main>' + escapeHtml(text) + '</main><script>window.addEventListener("load",function(){setTimeout(function(){window.print();},300);});</script></body></html>');
+      win.document.write('<!doctype html><html lang="' + documentLanguage + '" dir="' + dir + '"><head><meta charset="utf-8"><title>WordToPDF OCR Document</title><style>body{font:12pt/1.7 Arial,sans-serif;padding:20mm;color:#202a3b}main{max-width:760px;margin:auto;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}@page{margin:18mm}@media print{body{padding:0}}</style></head><body><main>' + escapeHtml(text) + '</main><script>window.addEventListener("load",function(){setTimeout(function(){window.print();},300);});</script></body></html>');
       win.document.close();
     }
     function chooseFile(file) {
@@ -960,7 +1071,8 @@
           var type = items[i].types.find(function (t) { return t.indexOf('image/') === 0; });
           if (type) {
             var blob = await items[i].getType(type);
-            setImage(new File([blob], 'pasted-image.png', { type: type }));
+            var pastedExtension = type === 'image/jpeg' ? 'jpg' : (type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+            await setImage(new File([blob], 'pasted-image.' + pastedExtension, { type: type }));
             return;
           }
         }
@@ -988,7 +1100,7 @@
         canvas.getContext('2d').drawImage(video, 0, 0);
         var blob = await canvasBlob(canvas, 'image/png');
         stream.getTracks().forEach(function (track) { track.stop(); });
-        if (blob) setImage(new File([blob], 'screen-capture.png', { type: 'image/png' }));
+        if (blob) await setImage(new File([blob], 'screen-capture.png', { type: 'image/png' }));
       } catch (error) {
         if (stream) stream.getTracks().forEach(function (track) { track.stop(); });
         if (error.name !== 'NotAllowedError') toast('Could not capture the screen.');
@@ -996,9 +1108,8 @@
     }
 
     els.browseBtn.addEventListener('click', function (event) { event.stopPropagation(); input.click(); });
-    els.dropzone.addEventListener('click', function (event) { if (event.target !== els.browseBtn) input.click(); });
-    els.dropzone.addEventListener('keydown', function (event) {
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); input.click(); }
+    els.dropzone.addEventListener('click', function (event) {
+      if (!event.target.closest('#browseBtn')) input.click();
     });
     input.addEventListener('change', function () { chooseFile(input.files && input.files[0]); });
     els.dropzone.addEventListener('dragover', function (event) { event.preventDefault(); els.dropzone.classList.add('dragover'); });
@@ -1056,6 +1167,7 @@
   }
 
   function init() {
+    transfer.cleanup().catch(function () {});
     initWordToPdf();
     initPdfToWord();
     initPdfToImages();

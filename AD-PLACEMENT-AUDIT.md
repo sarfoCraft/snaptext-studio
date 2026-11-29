@@ -4,6 +4,7 @@
 
 - **Adsterra:** one 300 × 250 display banner on the homepage, 13 main tool pages, the articles listing page, and four published guides (19 pages total).
 - **Monetag:** standalone browser Push Notifications, zone `12374210`, installed on active HTML pages. The matching service worker is `/sw.js` at the website root.
+- **Monetag In-Page Push:** zone `12374409`, homepage only.
 - The old Monetag In-Page Push (Banner) zone `12364901` has been removed.
 - The old Monetag service-worker zone `12363986` has been replaced with the supplied zone `12374210`.
 - The custom 404 page remains free of ad and push tags.
@@ -25,6 +26,10 @@
 - The banner is marked as an advertisement and includes an affiliate disclosure. It uses a static HTML placement, so it does not depend on Adsterra or Monetag scripts.
 - On wide desktop screens it uses the right-side gutter. On ordinary desktop and mobile screens it stays in the page flow and does not cover upload, conversion or download controls.
 
+## Temporary ad-free review mode
+
+All third-party ad tags and Hostinger affiliate placements are controlled by `assets/js/monetization-config.js`. Set `enabled: false` before an AdSense review. The site then does not request the Adsterra or Monetag tags, removes affiliate placements, and attempts to unsubscribe/unregister its matching root-level `/sw.js` service worker. Google Analytics is separate. The toggle is not a CMP.
+
 ## Exact zones supplied by the site owner
 
 ### Adsterra
@@ -39,9 +44,13 @@
 - Service-worker script: `https://3nbf4.com/act/files/service-worker.min.js?r=sw`
 - Local service-worker file: `/sw.js`
 
+### Monetag In-Page Push
+- Zone ID: `12374409`
+- Tag: `https://nap5k.com/tag.min.js` (homepage only; the script receives `data-zone="12374409"`)
+
 ## Owner checks still required
 
-- Confirm both zones are active and approved for `wordtopdf.fun` in their respective dashboards.
+- Confirm all configured Adsterra and Monetag zones are active and approved for `wordtopdf.fun` in their respective dashboards.
 - Add the exact Adsterra seller record to `/ads.txt` when supplied by Adsterra. No seller record has been guessed.
 - Test the published homepage, one tool page and one guide in a private browser window with ad blockers disabled.
 - Test Push Notifications using a browser profile where notification permission has not already been decided. Do not expect a notification permission prompt if the visitor previously blocked it.
