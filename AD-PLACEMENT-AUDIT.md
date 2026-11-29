@@ -30,3 +30,10 @@ Set `enabled: false` before an AdSense review, deploy to a preview, and verify i
 - Review the provider-hosted Monetag worker code and terms before enabling browser Push.
 - Verify actual ad fill and creative behaviour in a real browser. Source code cannot verify publisher-account approval or the ad creative returned by the provider.
 - Never click your own ads or use artificial traffic.
+
+
+## Expansion release note (2026-11-29)
+- Existing Adsterra banner placements and provider key/zone markup were preserved unchanged. No additional Adsterra banner slots were added to the 28 new pages, to avoid raising ad density without a live layout review.
+- Existing Monetag Push gating remains present on new pages: advertising consent, separate notification opt-in and browser permission are required by the monetization controller.
+- The Hostinger affiliate placement allowlist now includes newly active tool and format pages. It remains hidden until advertising consent and is not inserted on Coming Soon pages.
+- Verify actual creatives, mobile spacing and provider requests on the Cloudflare preview before production.

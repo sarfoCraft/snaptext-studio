@@ -1,0 +1,25 @@
+# WordToPDF
+
+> WordToPDF provides browser-based document, PDF, image, OCR and text utilities. Tool availability and format limits are stated on each tool page.
+
+## Main pages
+- https://wordtopdf.fun/
+- https://wordtopdf.fun/tools/
+- https://wordtopdf.fun/about/
+- https://wordtopdf.fun/contact/
+- https://wordtopdf.fun/privacy-policy/
+- https://wordtopdf.fun/editorial-policy/
+- https://wordtopdf.fun/articles/
+
+## Important limitations
+- Some advanced tools are marked Coming Soon or remain under testing. Do not assume every listed feature is production-verified.
+- First-party browser workflows process selected files locally where the tool page says so. Some tools load third-party browser libraries.
+- OCR and text extraction can contain errors and should be reviewed.
+- PDF-to-Word and spreadsheet exports may not preserve complex formatting.
+- PDF compression may rasterize pages and remove selectable text or interactive elements.
+- A visual signature is not a cryptographic digital signature.
+- Page removal is not the same as secure redaction.
+
+## Discovery
+- Sitemap: https://wordtopdf.fun/sitemap.xml
+- Robots: https://wordtopdf.fun/robots.txt

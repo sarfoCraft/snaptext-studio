@@ -1,0 +1,34 @@
+# 32 new unique tools added in v0.5.0
+
+- **Image Brightness Adjuster** (`/image-brightness-adjuster/`), Adjust image brightness in your browser with a live preview and downloadable PNG output.
+- **Image Contrast Adjuster** (`/image-contrast-adjuster/`), Increase or reduce image contrast locally in your browser.
+- **Image Saturation Adjuster** (`/image-saturation-adjuster/`), Adjust colour saturation from muted to vivid using a browser-based image tool.
+- **Image Exposure Adjuster** (`/image-exposure-adjuster/`), Adjust image exposure in stops and export a corrected copy.
+- **Image Hue Rotator** (`/image-hue-rotator/`), Shift image hues around the colour wheel without uploading the source image.
+- **Sepia Photo Filter** (`/sepia-photo-filter/`), Apply a warm sepia effect to a photo and download the processed image.
+- **Image Color Inverter** (`/image-color-inverter/`), Invert image colours to create a negative-style image in your browser.
+- **Image Tint Tool** (`/image-tint-tool/`), Apply a chosen colour tint to an image with adjustable strength.
+- **Image Vignette Maker** (`/image-vignette-maker/`), Add a soft dark vignette around the edges of an image.
+- **Image Sharpen Tool** (`/image-sharpen-tool/`), Sharpen a slightly soft image using a local edge-enhancement filter.
+- **Image Threshold Converter** (`/image-threshold-converter/`), Convert an image into a high-contrast black-and-white threshold image.
+- **Image Posterize Tool** (`/image-posterize-tool/`), Reduce the number of colour levels in an image for a posterized effect.
+- **Duotone Image Maker** (`/duotone-image-maker/`), Create a two-colour duotone effect using custom shadow and highlight colours.
+- **Image Color Remover** (`/image-color-remover/`), Make a selected background colour transparent in a raster image.
+- **Transparent Image Background Filler** (`/transparent-image-background-filler/`), Add a solid background behind transparent PNG areas.
+- **Image Dimensions Checker** (`/image-dimensions-checker/`), Check image dimensions, aspect ratio, file size and browser-decoded format.
+- **Image Contact Sheet Maker** (`/image-contact-sheet-maker/`), Combine multiple images into a labelled contact sheet in your browser.
+- **Image Comparison Tool** (`/image-comparison-tool/`), Place two images side by side on one canvas to compare their appearance.
+- **Text Case Converter** (`/text-case-converter/`), Convert text to uppercase, lowercase, title case or sentence case.
+- **Word Counter** (`/word-counter/`), Count words, characters, sentences and paragraphs in text.
+- **Character Counter** (`/character-counter/`), Count characters with and without spaces, plus words and lines.
+- **Line Counter** (`/line-counter/`), Count total, non-empty and unique lines in a text block.
+- **Remove Duplicate Text Lines** (`/remove-duplicate-text-lines/`), Remove repeated lines while preserving the first occurrence and original order.
+- **Sort Text Lines** (`/sort-text-lines/`), Sort text lines alphabetically or in reverse order.
+- **Reverse Text Tool** (`/reverse-text-tool/`), Reverse text by characters, words or line order.
+- **URL Slug Generator** (`/url-slug-generator/`), Turn a heading or phrase into a clean URL slug.
+- **JSON Formatter and Validator** (`/json-formatter-validator/`), Format JSON with indentation and validate JSON syntax locally.
+- **CSV to JSON Converter** (`/csv-to-json-converter/`), Convert CSV rows into a JSON array of objects in your browser.
+- **JSON to CSV Converter** (`/json-to-csv-converter/`), Convert an array of JSON objects into a downloadable CSV file.
+- **Text Diff Checker** (`/text-diff-checker/`), Compare two text versions and identify changed lines.
+- **URL Encoder and Decoder** (`/url-encoder-decoder/`), Encode text for use in URLs or decode percent-encoded URL components.
+- **Base64 Text Encoder and Decoder** (`/base64-text-encoder-decoder/`), Encode plain text to Base64 or decode Base64 back to Unicode text.

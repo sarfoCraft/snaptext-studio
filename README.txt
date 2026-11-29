@@ -1,16 +1,6 @@
-WORDTOPDF.FUN
-CLOUDFLARE PAGES DEPLOYMENT
-
-This file is a quick reminder. Follow DEPLOYMENT-CHECKLIST.txt for the full process.
-
-1. Back up the current GitHub production branch.
-2. Create a separate test branch.
-3. Extract the updated ZIP.
-4. Copy the ZIP contents into the repository root, preserving folders.
-5. Commit and push the test branch.
-6. Open the Cloudflare Pages preview deployment.
-7. Test tools, redirects, ads, sitemap, privacy pages and mobile layout.
-8. Merge into the production branch only after testing.
-
-Do not upload the ZIP itself as a nested folder.
-Do not deploy to production before preview testing.
+WORDTOPDF.FUN v0.6.0
+100 current unique tools, 11 separate SEO landing pages, 50 upcoming ideas in private tracker.
+All 100 tool pages initialized in local Chromium. 49 unique workflows passed sample-file tests.
+39 non-Coming-Soon workflows still need full Cloudflare Preview testing. 12 tools remain Coming Soon.
+Existing Adsterra, Monetag, Hostinger and consent-gated VIP ad placements were preserved.
+Use DEPLOYMENT-CHECKLIST.txt and README.md before uploading.

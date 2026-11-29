@@ -1,63 +1,57 @@
 WORDTOPDF.FUN DEPLOYMENT CHECKLIST
 TARGET: CLOUDFLARE PAGES
+RELEASE: v0.6.0, 100 UNIQUE TOOLS + 11 SEO LANDING PAGES
 
 BEFORE UPLOADING
-[ ] Download and extract WordToPDF-v0.2.2-Speed-and-Security-Optimized-Website.zip.
-[ ] Create a backup branch from the current production branch in GitHub.
-[ ] Keep the extracted files' folder structure intact.
+[ ] Download and extract WordToPDF-v0.6.0-100-Tools-50-Upcoming-Website.zip.
+[ ] Back up the current production branch in GitHub.
+[ ] Keep the extracted folder structure intact.
 [ ] Confirm index.html is at the repository root, not inside an extra nested folder.
 [ ] Do not upload the ZIP file itself.
 
 GITHUB UPDATE
-[ ] Open the repository in GitHub Desktop (recommended).
-[ ] Switch to a new test branch, for example seo-preview.
-[ ] Copy the extracted ZIP contents into the cloned repository folder.
-[ ] Allow files to be replaced, but do not delete the .git folder.
-[ ] Review the changed-file list.
-[ ] Commit and push the test branch.
+[ ] Create a separate preview branch, for example tools-100-preview.
+[ ] Copy the extracted ZIP contents into the repository root. Do not delete .git.
+[ ] Review changed files, commit and push the preview branch.
 
 CLOUDFLARE PAGES PREVIEW
-[ ] Confirm the GitHub repository is connected to the existing Cloudflare Pages project.
-[ ] Keep the current production branch and working build settings unchanged.
-[ ] For a plain static site, expected settings are Framework preset: None, Build command: blank, Build output directory: .
-[ ] Wait for the preview deployment for the test branch.
-[ ] Open the preview URL and check the homepage.
-[ ] Test all 40 tool pages with non-sensitive sample files, and confirm Coming Soon pages remain noindex.
-[ ] Test all 12 legacy /tools/* redirects and confirm they reach the intended current pages.
-[ ] Check /robots.txt and /sitemap.xml.
-[ ] Test all articles and internal links.
-[ ] Test one desktop and one mobile viewport.
-[ ] First reject advertising and verify no ad-provider requests load. Then opt in to advertising and verify the mobile inline Adsterra placement loads without covering content or controls.
-[ ] Confirm no JavaScript errors or broken assets.
+[ ] Keep the current production branch and build settings unchanged.
+[ ] For this static site: Framework preset None, Build command blank, Build output directory .
+[ ] Open the preview URL and check homepage, /tools/, /editorial-policy/ and /llms.txt.
+[ ] Confirm the directory says 100 unique tools plus 11 separate SEO landing pages.
+[ ] Confirm 50 upcoming tools have no public routes.
+[ ] All 100 tool pages initialized in local Chromium; 49 workflows have passed sample-file tests. Test the remaining 39 non-Coming-Soon workflows with representative files on Preview.
+[ ] Confirm 12 Coming Soon tools remain noindex and excluded from sitemap.
+[ ] Confirm 32 new browser-local tools remain noindex until Preview tests pass.
+[ ] Check /robots.txt and all 73 URLs in /sitemap.xml.
+[ ] Test redirects, article links, tool links and 404 handling.
+[ ] Test keyboard navigation, file-input labels, dark/light contrast and mobile layouts.
+[ ] Test consent reject/accept/revoke. Verify no ad-provider requests before consent.
+[ ] After opt-in, verify all existing Adsterra, Monetag and Hostinger placements remain and do not cover controls.
+[ ] Check browser console and Network tab for failed assets and third-party library failures.
+
+SPEED AND SEARCH VALIDATION
+[ ] Run PageSpeed Insights for both mobile and desktop preview URLs.
+[ ] Check LCP, INP and CLS using real preview traffic when available.
+[ ] Check `Content-Encoding: br` when requesting Brotli and verify HTTP/2 or HTTP/3 negotiation at Cloudflare edge.
+[ ] Run Google Rich Results Test and Schema Markup Validator on the homepage and sample tool pages.
+[ ] Verify canonical URLs and noindex directives in Google Search Console after production deployment.
 
 BEFORE PRODUCTION
-[ ] Add a real monitored support/privacy contact email.
-[ ] Add the exact Adsterra seller record to /ads.txt from the publisher dashboard. Do not guess seller IDs. This cannot be completed from source code alone.
-[ ] Confirm the Adsterra zone is active and approved for wordtopdf.fun.
-[ ] Verify the central monetization switch at assets/js/monetization-config.js is set to enabled: true for normal operation.
-[ ] Review privacy disclosures and consent requirements for target visitor regions. The built-in opt-in control is not a certified CMP; configure a Google-certified CMP / IAB TCF solution where required.
-[ ] Test every converter again.
-[ ] Merge the tested branch into the Cloudflare production branch.
-[ ] Wait for the production deployment.
-[ ] Verify https://wordtopdf.fun/ and several tool URLs.
+[ ] Add the exact Adsterra seller record from the publisher dashboard to /ads.txt. Never guess seller IDs.
+[ ] Configure a Google-certified CMP / IAB TCF solution where required. The built-in preference panel is not certified.
+[ ] Verify third-party CDN scripts; add real SRI hashes or reviewed self-hosted copies. Do not invent hashes.
+[ ] Do not enable HSTS includeSubDomains/preload until every relevant subdomain is verified HTTPS-ready.
+[ ] Merge the tested branch into the Cloudflare production branch only after all preview tests pass.
 [ ] Submit https://wordtopdf.fun/sitemap.xml in Google Search Console.
-[ ] Use URL Inspection for the homepage, main tool pages and a few updated articles.
 
-ADVERTISING NOTES
-- Existing Adsterra, Monetag and Hostinger ad placements and publisher zone/key placeholders are retained. Ad scripts remain opt-in and are now loaded only after the corresponding consent. Do not remove or replace the ad markup during upload.
-- Adsterra 300x250 banner is retained on 19 selected pages.
-- On mobile homepage widths of 640px and below, the Adsterra banner appears inline between Document Scanner and QR Code Generator.
-- Hostinger affiliate placements are hidden on mobile.
-- Monetag browser Push (zone 12374210) is gated behind separate user opt-in and browser notification permission; its root sw.js imports provider-hosted code. In-Page Push remains disabled.
-- All paid advertising and Hostinger affiliate placements can be temporarily suppressed by setting enabled:false in assets/js/monetization-config.js.
-- Before an AdSense review, deploy enabled:false to a preview and confirm no ad-provider requests appear in DevTools Network. Check that any legacy /sw.js registration and push subscription are removed.
-- Do not click your own ads or use artificial traffic.
-- Actual account approval and ad fill must be checked in the publisher dashboards.
+ADVERTISING PRESERVATION
+- Existing ad placements and the existing VIP consent/placement method are retained.
+- v0.5.0 and v0.6.0 source counts match: 24 Adsterra wrappers, 24 Adsterra option scripts, 32 Hostinger placements, 107 Monetag Push placeholders.
+- Ad/consent files were verified byte-for-byte unchanged.
+- Do not remove existing ad markup or alter publisher IDs during deployment.
+- No AdSense approval or ad fill guarantee is implied.
 
 IMPORTANT
-- Do not follow the old GitHub Pages deployment instructions that may appear in legacy project notes.
-- This package targets Cloudflare Pages.
 - Do not deploy directly to production before preview testing.
-- This package has not yet been deployed or tested in your live Cloudflare account. Local speed checks are static asset and loading-strategy checks, not live Core Web Vitals measurements.
-
-- External CDN script SRI hashes still need to be added after the exact pinned vendor files can be downloaded and hashed. Do not guess integrity values.
+- The package is not yet deployed to the live Cloudflare project. Live PageSpeed and Core Web Vitals must be measured after preview deployment.

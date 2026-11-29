@@ -1,3 +1,7 @@
+# Historical note for v0.2.2
+
+The following describes the earlier v0.2.2 package, before the 28-page expansion release. For current page counts and statuses, see `EXPANSION-RELEASE-v1.md` and `TOOL-ROADMAP-EXPANDED.csv`.
+
 # 40-tool expansion, second implementation release
 
 All 40 tool URLs and cards are preserved. The original 13 tools and the prior 5 additions were not rewritten. 14 further pages now contain browser-based implementation code; eight advanced pages contain local preview interfaces and have matching conversion code in the separate private local service ZIP. The public Cloudflare build cannot execute the Python service. Those eight pages remain noindex and excluded from the sitemap; their public upload inputs are disabled. Translation also requires offline model installation. No claims of perfect layout preservation, certified signatures, full OCR accuracy, or PDF/A compliance are made. The advanced service must not be exposed publicly as supplied.
