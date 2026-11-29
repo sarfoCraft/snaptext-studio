@@ -1,17 +1,22 @@
-<!doctype html>
+<!DOCTYPE html>
+<!DOCTYPE html>
+
+<!DOCTYPE html>
+
+<!DOCTYPE html>
+
 <html lang="en">
 <head>
-<script defer src="/assets/js/consent.js?v=20261129-v022speed1"></script>
-<script defer src="/assets/js/monetization-config.js?v=20261129-v022speed1"></script>
-<script defer src="/assets/js/monetization.js?v=20261129-v022speed1"></script>
-
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <meta name="theme-color" content="#f5f7fb">
-  <title>WordToPDF Engine Lab | Experimental</title>
-  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
-  <style>
+<script defer="" src="/assets/js/consent.js?v=20261129-v022speed1"></script>
+<script defer="" src="/assets/js/monetization-config.js?v=20261129-v022speed1"></script>
+<script defer="" src="/assets/js/monetization.js?v=20261129-v022speed1"></script>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="noindex,nofollow" name="robots"/>
+<meta content="#f5f7fb" name="theme-color"/>
+<title>WordToPDF Engine Lab | Experimental</title>
+<link href="../assets/favicon.svg" rel="icon" type="image/svg+xml"/>
+<style>
     :root{color-scheme:light;--ink:#172033;--muted:#667085;--line:#e2e8f0;--panel:#fff;--blue:#2563eb;--bg:#f4f6fb;--green:#15803d;--amber:#a16207}
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     .shell{max-width:1000px;margin:0 auto;padding:22px 18px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}.brand{font-weight:850;font-size:20px;text-decoration:none;color:var(--ink)}.brand span{color:var(--blue)}.top a:last-child{color:var(--blue);text-decoration:none;font-weight:700}
@@ -19,60 +24,60 @@
     .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card h2{font-size:19px;margin:0 0 6px}.card p{color:var(--muted);margin:0 0 14px;font-size:14px}.field{display:grid;gap:6px;margin:12px 0}.field label{font-weight:700;font-size:13px}.field input[type=file],.field input[type=text],.field select,.field textarea{width:100%;border:1px solid #cbd5e1;border-radius:10px;background:white;padding:11px;font:inherit;color:var(--ink)}.field textarea{min-height:150px;resize:vertical}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.btn{border:0;border-radius:10px;background:var(--blue);color:#fff;font-weight:750;padding:11px 15px;cursor:pointer}.btn.secondary{background:#eaf0ff;color:#1d4ed8}.btn:disabled{opacity:.5;cursor:not-allowed}.output{white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:12px;min-height:48px;color:#334155;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;margin-top:12px}.wide{grid-column:1/-1}.notice{border-left:4px solid #f59e0b;background:#fffbeb;padding:12px 14px;border-radius:8px;color:#78350f;font-size:13px;margin-top:16px}.good{color:var(--green);font-weight:750}.muted{color:var(--muted)}footer{text-align:center;color:var(--muted);font-size:12px;margin-top:24px}
     @media(max-width:720px){.grid{grid-template-columns:1fr}.hero,.card{padding:18px}.top{align-items:flex-start}.top a:last-child{font-size:13px}}
   </style>
-</head>
-<body>
-  <div class="shell">
-    <header class="top"><a class="brand" href="../">WordTo<span>PDF</span></a><a href="../#tools">Back to tools ↗</a></header>
-    <section class="hero">
-      <div class="eyebrow">Original JavaScript project</div>
-      <h1>WordToPDF Engine Lab</h1>
-      <p>Test the WordToPDF custom PDF engine. This experimental module reads classic xref tables, modern xref streams, hybrid references and compressed object streams. It extracts basic text, creates Unicode PDFs with an embedded licensed font, and performs selected page operations locally in your browser.</p>
-      <span class="status-pill">Experimental · Engine v0.2.2</span>
-    </section>
-    <main class="grid">
-      <section class="card">
-        <h2>1. Inspect a PDF</h2>
-        <p>Read the PDF header, classic or stream cross-reference data, compressed objects, page tree and basic metadata.</p>
-        <div class="field"><label for="inspectFile">Choose a PDF</label><input id="inspectFile" type="file" accept="application/pdf,.pdf"></div>
-        <div class="row"><button class="btn" id="inspectBtn" disabled>Inspect PDF</button><button class="btn secondary" id="extractBtn" disabled>Extract text</button></div>
-        <pre class="output" id="inspectOutput" aria-live="polite">Choose a PDF to begin.</pre>
-        <pre class="output" id="textOutput" aria-live="polite">Extracted text will appear here.</pre>
-      </section>
-      <section class="card">
-        <h2>2. Merge PDFs</h2>
-        <p>Combine two or more supported PDFs. File order follows the order selected in the picker.</p>
-        <div class="field"><label for="mergeFiles">Choose PDFs</label><input id="mergeFiles" type="file" accept="application/pdf,.pdf" multiple></div>
-        <button class="btn" id="mergeBtn" disabled>Merge and download</button>
-        <pre class="output" id="mergeOutput" aria-live="polite">Select at least two PDFs.</pre>
-      </section>
-      <section class="card">
-        <h2>3. Rotate or select pages</h2>
-        <p>Enter page numbers like <code>1,3-5</code>. Leave the selection blank to rotate every page.</p>
-        <div class="field"><label for="editFile">Choose a PDF</label><input id="editFile" type="file" accept="application/pdf,.pdf"></div>
-        <div class="field"><label for="pageSelection">Page numbers</label><input id="pageSelection" type="text" placeholder="All pages, or 1,3-5"></div>
-        <div class="field"><label for="rotation">Rotation</label><select id="rotation"><option value="90">90° clockwise</option><option value="180">180°</option><option value="270">270° clockwise</option></select></div>
-        <div class="row"><button class="btn" id="rotateBtn" disabled>Rotate and download</button><button class="btn secondary" id="keepBtn" disabled>Keep selected pages</button><button class="btn secondary" id="removeBtn" disabled>Remove selected pages</button></div>
-        <pre class="output" id="editOutput" aria-live="polite">Choose a PDF to enable page operations.</pre>
-      </section>
-      <section class="card">
-        <h2>4. Create a PDF</h2>
-        <p>Generate a simple text PDF using the engine's own PDF writer.</p>
-        <div class="field"><label for="pdfText">Text to place in the PDF</label><textarea id="pdfText">Hello from WordToPDF Engine!
+<meta content="Experimental test workspace for the WordToPDF custom PDF parser and writer. This development page is not a production conversion tool." name="description"/><link href="https://wordtopdf.fun/engine-lab/" rel="canonical"/><script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","@id":"https://wordtopdf.fun/#organization","name":"WordToPDF","url":"https://wordtopdf.fun/","logo":{"@type":"ImageObject","url":"https://wordtopdf.fun/assets/images/wordtopdf-logo-horizontal.png"}}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","@id":"https://wordtopdf.fun/#website","url":"https://wordtopdf.fun/","name":"WordToPDF","publisher":{"@id":"https://wordtopdf.fun/#organization"}}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","@id":"https://wordtopdf.fun/engine-lab/#webpage","url":"https://wordtopdf.fun/engine-lab/","name":"WordToPDF Engine Lab | Experimental","description":"Experimental test workspace for the WordToPDF custom PDF parser and writer. This development page is not a production conversion tool.","isPartOf":{"@id":"https://wordtopdf.fun/#website"}}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","@id":"https://wordtopdf.fun/engine-lab/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://wordtopdf.fun/"},{"@type":"ListItem","position":2,"name":"WordToPDF Engine Lab | Experimental","item":"https://wordtopdf.fun/engine-lab/"}]}</script><script defer="True" src="/assets/js/share.js?v=20261129-audit1"></script></head>
+<body><a class="skip-link" href="#main-content">Skip to main content</a>
+<div class="shell">
+<header class="top"><a class="brand" href="../">WordTo<span>PDF</span></a><a href="../#tools">Back to tools ↗</a></header>
+<section class="hero">
+<div class="eyebrow">Original JavaScript project</div>
+<h1>WordToPDF Engine Lab</h1>
+<p>Test the WordToPDF custom PDF engine. This experimental module reads classic xref tables, modern xref streams, hybrid references and compressed object streams. It extracts basic text, creates Unicode PDFs with an embedded licensed font, and performs selected page operations locally in your browser.</p>
+<span class="status-pill">Experimental · Engine v0.2.2</span>
+</section>
+<main class="grid" id="main-content">
+<section class="card">
+<h2>1. Inspect a PDF</h2>
+<p>Read the PDF header, classic or stream cross-reference data, compressed objects, page tree and basic metadata.</p>
+<div class="field"><label for="inspectFile">Choose a PDF</label><input accept="application/pdf,.pdf" id="inspectFile" type="file"/></div>
+<div class="row"><button class="btn" disabled="" id="inspectBtn">Inspect PDF</button><button class="btn secondary" disabled="" id="extractBtn">Extract text</button></div>
+<pre aria-live="polite" class="output" id="inspectOutput">Choose a PDF to begin.</pre>
+<pre aria-live="polite" class="output" id="textOutput">Extracted text will appear here.</pre>
+</section>
+<section class="card">
+<h2>2. Merge PDFs</h2>
+<p>Combine two or more supported PDFs. File order follows the order selected in the picker.</p>
+<div class="field"><label for="mergeFiles">Choose PDFs</label><input accept="application/pdf,.pdf" id="mergeFiles" multiple="" type="file"/></div>
+<button class="btn" disabled="" id="mergeBtn">Merge and download</button>
+<pre aria-live="polite" class="output" id="mergeOutput">Select at least two PDFs.</pre>
+</section>
+<section class="card">
+<h2>3. Rotate or select pages</h2>
+<p>Enter page numbers like <code>1,3-5</code>. Leave the selection blank to rotate every page.</p>
+<div class="field"><label for="editFile">Choose a PDF</label><input accept="application/pdf,.pdf" id="editFile" type="file"/></div>
+<div class="field"><label for="pageSelection">Page numbers</label><input id="pageSelection" placeholder="All pages, or 1,3-5" type="text"/></div>
+<div class="field"><label for="rotation">Rotation</label><select id="rotation"><option value="90">90° clockwise</option><option value="180">180°</option><option value="270">270° clockwise</option></select></div>
+<div class="row"><button class="btn" disabled="" id="rotateBtn">Rotate and download</button><button class="btn secondary" disabled="" id="keepBtn">Keep selected pages</button><button class="btn secondary" disabled="" id="removeBtn">Remove selected pages</button></div>
+<pre aria-live="polite" class="output" id="editOutput">Choose a PDF to enable page operations.</pre>
+</section>
+<section class="card">
+<h2>4. Create a PDF</h2>
+<p>Generate a simple text PDF using the engine's own PDF writer.</p>
+<div class="field"><label for="pdfText">Text to place in the PDF</label><textarea id="pdfText">Hello from WordToPDF Engine!
 
 This PDF was generated by our original JavaScript writer.</textarea></div>
-        <button class="btn" id="createBtn">Create and download PDF</button>
-        <pre class="output" id="createOutput" aria-live="polite">Ready to create a PDF.</pre>
-      </section>
-      <section class="card wide">
-        <h2>Current compatibility limits</h2>
-        <p>Version 0.2.2 supports unencrypted PDFs with classic xref tables, xref streams, hybrid references, incremental xref revisions, Flate/ASCII85/ASCIIHex/RunLength filters and selected predictors. Generated rewrites remove active PDF actions and page-subset rewrites prune unused named resources. It can generate BMP Unicode text PDFs when supplied with a compatible TrueType font. It does not yet support encrypted PDFs, LZW/CCITT/JBIG2/JPEG2000 filters, complete CMap/font rendering, full page rendering, or preserving digital signatures and interactive forms during rewrites.</p>
-        <div class="notice"><strong>Do not treat page removal as secure redaction. Do not use this experimental build as the only copy for legally important documents.</strong> Always keep the original file and verify the output. Some modern PDFs may be rejected as unsupported. Page-subset operations fail closed if inline-image content prevents reliable resource analysis. The engine runs locally in this page and does not upload files to a conversion server.</div>
-      </section>
-    </main>
-    <footer>WordToPDF Engine v0.2.2 · Original parser/writer · No third-party PDF conversion library</footer>
-  </div>
-  <script src="../assets/js/wordtopdf-engine/core.js?v=20261129-v022speed1"></script>
-  <script>
+<button class="btn" id="createBtn">Create and download PDF</button>
+<pre aria-live="polite" class="output" id="createOutput">Ready to create a PDF.</pre>
+</section>
+<section class="card wide">
+<h2>Current compatibility limits</h2>
+<p>Version 0.2.2 supports unencrypted PDFs with classic xref tables, xref streams, hybrid references, incremental xref revisions, Flate/ASCII85/ASCIIHex/RunLength filters and selected predictors. Generated rewrites remove active PDF actions and page-subset rewrites prune unused named resources. It can generate BMP Unicode text PDFs when supplied with a compatible TrueType font. It does not yet support encrypted PDFs, LZW/CCITT/JBIG2/JPEG2000 filters, complete CMap/font rendering, full page rendering, or preserving digital signatures and interactive forms during rewrites.</p>
+<div class="notice"><strong>Do not treat page removal as secure redaction. Do not use this experimental build as the only copy for legally important documents.</strong> Always keep the original file and verify the output. Some modern PDFs may be rejected as unsupported. Page-subset operations fail closed if inline-image content prevents reliable resource analysis. The engine runs locally in this page and does not upload files to a conversion server.</div>
+</section>
+</main>
+<footer>WordToPDF Engine v0.2.2 · Original parser/writer · No third-party PDF conversion library<div class="footer-share"><button class="share-page-button" data-share-page="true" type="button">Share page</button><span aria-live="polite" class="share-page-status" data-share-status="true" role="status"></span></div></footer>
+</div>
+<script src="../assets/js/wordtopdf-engine/core.js?v=20261129-v022speed1"></script>
+<script>
     (function(){
       const $=id=>document.getElementById(id);
       const state={inspect:null,edit:null};
