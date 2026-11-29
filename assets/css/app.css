@@ -2878,3 +2878,10 @@ article[id] {
     aspect-ratio: auto;
   }
 }
+
+/* Do not display static affiliate placements until the visitor opts in. */
+html:not([data-ad-consent="yes"]) .wtd-hostinger-placement {
+  display: none !important;
+}
+
+html[data-ad-consent="yes"]:not(.wtd-hostinger-css-ready) .wtd-hostinger-placement { display: none !important; }

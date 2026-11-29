@@ -47,9 +47,14 @@
     menu.querySelectorAll('a').forEach(function (link) { link.addEventListener('click', closeMenu); });
   }
 
-  // Show an Adsterra placement only after its tag inserts an iframe.
-  // If the tag is blocked or no ad is returned, remove the empty slot.
-  if (monetizationEnabled) document.querySelectorAll('.wtd-ad-placement .wtd-ad-slot[hidden]').forEach(function (slot) {
+  // Show an Adsterra placement only after the visitor has allowed advertising
+  // and its tag inserts an iframe. Consent is opt-in and defaults to denied.
+  function initializeAdSlots() {
+    var choices = window.WordToPDFConsent;
+    if (!monetizationEnabled || !choices || !choices.adsAllowed()) return;
+    document.querySelectorAll('.wtd-ad-placement .wtd-ad-slot[hidden]').forEach(function (slot) {
+    if (slot.dataset.wtdAdObserver === 'true') return;
+    slot.dataset.wtdAdObserver = 'true';
     var placement = slot.closest('.wtd-ad-placement');
     var code = slot.querySelector('.wtd-ad-code');
     if (!placement || !code) return;
@@ -60,6 +65,8 @@
 
     function revealAd() {
       if (finished) return true;
+      var choices = window.WordToPDFConsent;
+      if (!choices || !choices.adsAllowed()) return false;
       var frame = code.querySelector('iframe');
       if (!frame) return false;
 
@@ -71,11 +78,14 @@
       placement.classList.add('is-ad-loaded');
       finished = true;
       observer.disconnect();
+      slot.__wtdAdObserver = null;
       if (timeoutId) window.clearTimeout(timeoutId);
+      slot.__wtdAdTimeout = null;
       return true;
     }
 
     observer.observe(code, { childList: true, subtree: true });
+    slot.__wtdAdObserver = observer;
 
     var adScript = code.querySelector('script[src*="bauval.org/22/"]');
     if (adScript) {
@@ -83,8 +93,11 @@
         if (finished) return;
         finished = true;
         observer.disconnect();
+        slot.__wtdAdObserver = null;
+        slot.dataset.wtdAdObserver = 'false';
         if (timeoutId) window.clearTimeout(timeoutId);
-        placement.remove();
+        slot.__wtdAdTimeout = null;
+        slot.dataset.adStatus = 'network-error';
       }, { once: true });
     }
 
@@ -92,17 +105,26 @@
       if (!revealAd()) {
         finished = true;
         observer.disconnect();
-        placement.remove();
+        slot.__wtdAdObserver = null;
+        slot.__wtdAdTimeout = null;
+        slot.dataset.wtdAdObserver = 'false';
+        slot.dataset.adStatus = 'no-fill-or-timeout';
+        // Keep the ad placement and provider markup intact. A later consent
+        // change can retry the same slot without rebuilding the page.
       }
-    }, 20000);
+    }, 30000);
+    slot.__wtdAdTimeout = timeoutId;
 
     revealAd();
-  });
+    });
+  }
+  initializeAdSlots();
 
   // One Hostinger affiliate banner on the homepage, tool pages and guide pages.
   // Legal, contact, about and 404 pages are intentionally excluded.
   function addHostingerAffiliatePlacement() {
-    if (!monetizationEnabled) return;
+    var choices = window.WordToPDFConsent;
+    if (!monetizationEnabled || !choices || !choices.adsAllowed()) return;
     var path = (window.location.pathname || '/')
       .replace(/\/index\.html$/i, '/')
       .replace(/\/?$/, '/');
@@ -130,15 +152,16 @@
     var isArticle = /^\/articles\/[^/]+\/$/.test(path);
 
     if (!isHome && !isTool && !isToolsDirectory && !isArticlesIndex && !isArticle) return;
-    if (document.querySelector('.wtd-hostinger-placement')) return;
 
     if (!document.querySelector('link[data-hostinger-affiliate-css]')) {
       var css = document.createElement('link');
       css.rel = 'stylesheet';
-      css.href = '/assets/css/hostinger-affiliate.css?v=20261128-hostingerfix2';
+      css.href = '/assets/css/hostinger-affiliate.css?v=20261129-v022speed1';
       css.setAttribute('data-hostinger-affiliate-css', '');
+      css.addEventListener('load', function () { document.documentElement.classList.add('wtd-hostinger-css-ready'); }, { once: true });
       document.head.appendChild(css);
     }
+    if (document.querySelector('.wtd-hostinger-placement')) return;
 
     var placement = document.createElement('aside');
     placement.className = 'wtd-hostinger-placement';
@@ -163,8 +186,9 @@
     image.src = '/assets/images/hostinger-affiliate.webp';
     image.width = 180;
     image.height = 538;
-    image.loading = 'eager';
+    image.loading = 'lazy';
     image.decoding = 'async';
+    image.fetchPriority = 'low';
     image.alt = 'Hostinger: Build your website today. Reliable web hosting for your next big idea. Get started.';
     anchor.appendChild(image);
 
@@ -206,6 +230,31 @@
   }
 
   addHostingerAffiliatePlacement();
+
+  // Apply changes when the visitor updates advertising preferences.
+  window.addEventListener('wordtopdf:consent-change', function (event) {
+    var allowed = !!(event.detail && event.detail.adsAllowed);
+    if (allowed) {
+      initializeAdSlots();
+      addHostingerAffiliatePlacement();
+    } else {
+      document.querySelectorAll('.wtd-ad-placement').forEach(function (placement) {
+        placement.classList.remove('is-ad-loaded');
+        var slot = placement.querySelector('.wtd-ad-slot');
+        if (slot) {
+          slot.hidden = true;
+          if (slot.__wtdAdObserver) slot.__wtdAdObserver.disconnect();
+          if (slot.__wtdAdTimeout) window.clearTimeout(slot.__wtdAdTimeout);
+          slot.__wtdAdObserver = null;
+          slot.__wtdAdTimeout = null;
+          slot.dataset.wtdAdObserver = 'false';
+        }
+        placement.querySelectorAll('iframe').forEach(function (frame) { frame.remove(); });
+      });
+      // Keep the static affiliate placement in the document. CSS hides it
+      // while consent is denied, and it becomes visible again if consent returns.
+    }
+  });
 
   // Mobile homepage: show one inline banner between Document Scanner and QR Code.
   // Desktop keeps the existing placement order and layout.

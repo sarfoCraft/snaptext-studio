@@ -28,9 +28,46 @@
     }
   }
 
-  function requireLibrary(name, library) {
-    if (!library) throw new Error(name + ' did not load. Refresh the page and try again.');
-    return library;
+  var lazyLibraryPromises = Object.create(null);
+  var lazyLibraryUrls = {
+    mammoth: 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js',
+    pdfjsLib: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+    PDFLib: 'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js',
+    Tesseract: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
+    JSZip: '/assets/vendor/jszip.min.js?v=20261129-v022speed1',
+    docx: 'https://unpkg.com/docx@8.5.0/build/index.umd.js',
+    Cropper: 'https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js',
+    QRCode: 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'
+  };
+  function loadLibrary(globalName) {
+    if (window[globalName]) return Promise.resolve(window[globalName]);
+    if (lazyLibraryPromises[globalName]) return lazyLibraryPromises[globalName];
+    var src = lazyLibraryUrls[globalName];
+    if (!src) return Promise.reject(new Error('No approved source is configured for ' + globalName + '.'));
+    lazyLibraryPromises[globalName] = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = src;
+      script.async = true;
+      script.crossOrigin = 'anonymous';
+      script.referrerPolicy = 'no-referrer';
+      script.onload = function () {
+        if (window[globalName]) resolve(window[globalName]);
+        else { delete lazyLibraryPromises[globalName]; reject(new Error(globalName + ' loaded but did not expose its expected API.')); }
+      };
+      script.onerror = function () { delete lazyLibraryPromises[globalName]; reject(new Error('Could not load ' + globalName + '. Check your connection and try again.')); };
+      document.head.appendChild(script);
+    });
+    return lazyLibraryPromises[globalName];
+  }
+  function loadCropperStyles() {
+    if (document.querySelector('link[data-wtd-cropper-css]')) return;
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css';
+    link.crossOrigin = 'anonymous';
+    link.referrerPolicy = 'no-referrer';
+    link.setAttribute('data-wtd-cropper-css', '');
+    document.head.appendChild(link);
   }
 
   function safeName(filename) {
@@ -120,13 +157,13 @@
 
 
   async function loadPdfJs(file) {
-    var pdfjs = requireLibrary('PDF reader', window.pdfjsLib);
+    var pdfjs = await loadLibrary('pdfjsLib');
     if (config.pdfWorkerUrl) pdfjs.GlobalWorkerOptions.workerSrc = config.pdfWorkerUrl;
     return pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   }
 
   async function loadPdfLib(file) {
-    var lib = requireLibrary('PDF tools', window.PDFLib);
+    var lib = await loadLibrary('PDFLib');
     return lib.PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: false });
   }
 
@@ -231,7 +268,7 @@
         await validateFileContent(file, ['docx'], 25 * 1024 * 1024);
         busy('wordPdfBtn', true, 'Preparing document…');
         status('wordPdfStatus', 'Reading DOCX content…');
-        var mammoth = requireLibrary('DOCX reader', window.mammoth);
+        var mammoth = await loadLibrary('mammoth');
         var result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
         var safeHtml = sanitizeDocumentHtml(result.value || '');
         if (!safeHtml.trim()) throw new Error('No readable document content was found in this DOCX file.');
@@ -315,7 +352,7 @@
         status('pdfWordStatus', 'Opening PDF pages…');
         var pdf = await loadPdfJs(file);
         if (pdf.numPages > 100) throw new Error('This PDF has more than 100 pages. Split it into smaller files before converting.');
-        var docx = requireLibrary('Word exporter', window.docx);
+        var docx = await loadLibrary('docx');
         var paragraphs = [];
         var foundText = false;
         for (var pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
@@ -349,7 +386,7 @@
             var canvas = null;
             try {
               if (!ocrWorker) {
-                var tesseract = requireLibrary('OCR engine', window.Tesseract);
+                var tesseract = await loadLibrary('Tesseract');
                 ocrWorker = await tesseract.createWorker($('pdfWordLanguage') ? $('pdfWordLanguage').value : 'eng', 1);
               }
               status('pdfWordStatus', 'Running OCR on scanned or mixed-content page ' + pageNo + ' of ' + pdf.numPages + '…');
@@ -412,7 +449,7 @@
         busy('pdfImagesBtn', true, 'Rendering pages…');
         var pdf = await loadPdfJs(file);
         if (pdf.numPages > 150) throw new Error('This PDF has more than 150 pages. Split it into smaller files first.');
-        var JSZip = requireLibrary('ZIP exporter', window.JSZip);
+        var JSZip = await loadLibrary('JSZip');
         var zip = new JSZip();
         for (var i = 1; i <= pdf.numPages; i++) {
           status('pdfImagesStatus', 'Rendering page ' + i + ' of ' + pdf.numPages + '…');
@@ -456,7 +493,7 @@
       try {
         if (files.length > 50) throw new Error('Choose 50 images or fewer at a time.');
         validateBatchSize(files, MAX_BATCH_BYTES, 'Selected images');
-        var PDFDocument = requireLibrary('PDF tools', window.PDFLib).PDFDocument;
+        var PDFDocument = (await loadLibrary('PDFLib')).PDFDocument;
         busy('imagesPdfBtn', true, 'Building PDF…');
         var pdf = await PDFDocument.create();
         var totalImagePixels = 0;
@@ -500,7 +537,7 @@
         if (files.length > 20) throw new Error('Choose 20 PDFs or fewer at a time.');
         validateBatchSize(files, MAX_MERGE_BYTES, 'Selected PDFs');
         busy('mergePdfBtn', true, 'Merging PDFs…');
-        var PDFDocument = requireLibrary('PDF tools', window.PDFLib).PDFDocument;
+        var PDFDocument = (await loadLibrary('PDFLib')).PDFDocument;
         var merged = await PDFDocument.create();
         var totalPages = 0;
         for (var i = 0; i < files.length; i++) {
@@ -553,7 +590,7 @@
         var source = await loadPdfLib(file);
         var pagesInput = $('splitPagesInput');
         var indices = parsePageSelection(pagesInput ? pagesInput.value : '', source.getPageCount());
-        var output = await window.PDFLib.PDFDocument.create();
+        var output = await (await loadLibrary('PDFLib')).PDFDocument.create();
         var copied = await output.copyPages(source, indices);
         copied.forEach(function (page) { output.addPage(page); });
         var bytes = await output.save();
@@ -583,7 +620,7 @@
         busy('compressPdfBtn', true, 'Rendering pages…');
         var pdf = await loadPdfJs(file);
         if (pdf.numPages > 80) throw new Error('This PDF has more than 80 pages. Split it into smaller files first.');
-        var PDFDocument = requireLibrary('PDF tools', window.PDFLib).PDFDocument;
+        var PDFDocument = (await loadLibrary('PDFLib')).PDFDocument;
         var output = await PDFDocument.create();
         var quality = Number(slider ? slider.value : 65) / 100;
         for (var pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
@@ -629,7 +666,7 @@
         busy('imageConvertBtn', true, 'Converting images…');
         var mime = $('imageFormatSelect').value;
         var extension = mime === 'image/png' ? 'png' : 'jpg';
-        var JSZip = requireLibrary('ZIP exporter', window.JSZip);
+        var JSZip = files.length > 1 ? await loadLibrary('JSZip') : null;
         var zip = files.length > 1 ? new JSZip() : null;
         var single = null;
         for (var i = 0; i < files.length; i++) {
@@ -749,7 +786,7 @@
         validateBatchSize(files, MAX_BATCH_BYTES, 'Selected images');
         for (var checkIndex = 0; checkIndex < files.length; checkIndex++) await validateImageFile(files[checkIndex], 20 * 1024 * 1024);
         busy('batchOcrBtn', true, 'Preparing OCR…');
-        var tesseract = requireLibrary('OCR engine', window.Tesseract);
+        var tesseract = await loadLibrary('Tesseract');
         var language = $('batchOcrLanguage').value;
         worker = await tesseract.createWorker(language, 1, {
           logger: function (message) {
@@ -795,10 +832,11 @@
       if (cropper) { cropper.destroy(); cropper = null; }
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       objectUrl = URL.createObjectURL(file);
-      image.onload = function () {
+      image.onload = async function () {
         $('cropPreviewWrap').classList.remove('hidden');
         try {
-          var Cropper = requireLibrary('Image cropper', window.Cropper);
+          loadCropperStyles();
+          var Cropper = await loadLibrary('Cropper');
           cropper = new Cropper(image, {
             viewMode: 1, dragMode: 'crop', autoCropArea: 0.9,
             responsive: true, background: false, movable: true,
@@ -837,12 +875,12 @@
   function initQr() {
     var button = $('qrGenerateBtn');
     if (!button) return;
-    button.addEventListener('click', function () {
+    button.addEventListener('click', async function () {
       var text = $('qrText').value.trim();
       if (!text) { status('qrStatus', 'Enter a URL or some text first.', 'error'); return; }
       var QRCode;
       try {
-        QRCode = requireLibrary('QR generator', window.QRCode);
+        QRCode = await loadLibrary('QRCode');
       } catch (error) {
         status('qrStatus', error.message || 'QR generator did not load.', 'error');
         return;
@@ -980,7 +1018,7 @@
       return canvasBlob(canvas, 'image/png');
     }
     async function getWorker(language) {
-      var Tesseract = requireLibrary('OCR engine', window.Tesseract);
+      var Tesseract = await loadLibrary('Tesseract');
       if (worker && workerLanguage === language) return worker;
       if (worker) {
         await worker.terminate();

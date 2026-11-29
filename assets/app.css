@@ -684,3 +684,8 @@ article[id] {
 .editorial .faq-list summary{cursor:pointer;font-weight:800;font-size:14px;color:var(--ink)}
 .editorial .faq-list details p{margin:10px 0 3px}
 @media(max-width:760px){.editorial .table-scroll{margin-right:-2px}.editorial table{font-size:12px}.editorial th,.editorial td{padding:10px}}
+
+/* Keep affiliate placements hidden until the visitor has opted in. The small ad stylesheet itself is loaded only after consent. */
+html:not([data-ad-consent="yes"]) .wtd-hostinger-placement { display: none !important; }
+
+html[data-ad-consent="yes"]:not(.wtd-hostinger-css-ready) .wtd-hostinger-placement { display: none !important; }
