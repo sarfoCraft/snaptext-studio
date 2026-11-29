@@ -40,9 +40,11 @@
     }).catch(function () {});
   }
 
+  // Unsubscribe and unregister the matching root-level worker when push or all ads are disabled.
+  if (!enabled || config.monetagPush !== true) unregisterMonetagWorker();
+
   if (!enabled) {
     removeMonetizationElements();
-    unregisterMonetagWorker();
     return;
   }
 
@@ -57,6 +59,12 @@
 
   // Load provider scripts only when the central switch is enabled.
   document.querySelectorAll('script[data-monetization-src]').forEach(function (placeholder) {
+    var format = placeholder.getAttribute('data-monetization-format');
+    if ((format === 'monetag-push' && config.monetagPush !== true) ||
+        format === 'monetag-in-page-push') {
+      placeholder.remove();
+      return;
+    }
     var src = placeholder.getAttribute('data-monetization-src');
     if (!src) return;
 

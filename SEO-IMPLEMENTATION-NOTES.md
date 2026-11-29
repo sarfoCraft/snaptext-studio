@@ -22,13 +22,12 @@ Updated: 28 November 2026
 
 ## Advertising integrations updated
 
-- Adsterra 300 × 250 banner tag: retained on the same 19 selected pages.
-- Monetag standalone browser Push Notifications, zone `12374210`: installed on active HTML pages.
-- The matching root-level `sw.js` now uses the supplied Monetag domain `3nbf4.com` and zone `12374210`.
-- The old Monetag In-Page Push (Banner) zone `12364901` and old service-worker zone `12363986` have been replaced.
-- The code that unregistered `/sw.js` has been removed so Monetag's push service worker can remain active.
-- Adsterra placements remain inline after the tool workspace or opening content. No advertising tag is inside upload, conversion, progress or download controls.
-- Mobile tool pages now show the working upload/conversion panel before the marketing illustration and supporting copy.
+- Adsterra 300 × 250 banner tag: retained on 19 selected pages.
+- Monetag browser Push is restored on canonical pages; In-Page Push remains disabled.
+- The Monetag-only root `/sw.js` service worker file is restored; the controller attempts cleanup when Push or all ads are disabled.
+- On mobile homepage widths of 640 px and below, the Adsterra banner moves inline after Document Scanner and before QR Code Generator.
+- Hostinger affiliate placements are hidden on mobile and retained for larger screens.
+- Before an AdSense review, set `enabled: false` in `assets/js/monetization-config.js` to suppress all paid ad and affiliate placements. Google Analytics is separate.
 
 ## Items that still require owner action
 

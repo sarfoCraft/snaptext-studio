@@ -2838,3 +2838,43 @@ article[id] {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Single mobile in-feed ad placement on the homepage, between tool cards. */
+@media (max-width: 640px) {
+  #tools .home-tool-links > .wtd-ad-placement--inline-feed {
+    grid-column: 1 / -1;
+    width: min(100%, 360px);
+    max-width: 360px;
+    margin: 4px auto 8px;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  #tools .home-tool-links > .wtd-ad-placement--inline-feed.is-ad-loaded {
+    display: block;
+  }
+  #tools .home-tool-links > .wtd-ad-placement--inline-feed .wtd-ad-slot {
+    width: 100%;
+    max-width: 320px;
+    min-height: 0;
+    margin: 0 auto;
+    padding: 8px;
+    gap: 7px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 6px 18px rgba(24, 36, 80, .05);
+  }
+  #tools .home-tool-links > .wtd-ad-placement--inline-feed .wtd-ad-code {
+    width: 100%;
+    max-width: 300px;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+  #tools .home-tool-links > .wtd-ad-placement--inline-feed .wtd-ad-code iframe {
+    width: 300px !important;
+    max-width: 100% !important;
+    height: 250px !important;
+    aspect-ratio: auto;
+  }
+}

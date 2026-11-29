@@ -6,7 +6,19 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000
 
-/assets/*
+/assets/js/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/css/*
+  Cache-Control: public, max-age=604800, immutable
+
+/assets/images/*
+  Cache-Control: public, max-age=604800, immutable
+
+/assets/illustrations/*
+  Cache-Control: public, max-age=604800, immutable
+
+/assets/tool-thumbs/*
   Cache-Control: public, max-age=604800, immutable
 
 /*.html

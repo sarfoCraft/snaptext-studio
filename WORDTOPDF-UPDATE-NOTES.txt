@@ -4,7 +4,7 @@ Date: 29 November 2026
 Implemented in this offline source package:
 - Replaced Contact page placeholder with info@wordtopdf.fun.
 - Updated About, Privacy Policy and Terms pages with clearer, source-grounded disclosures.
-- Disclosed Adsterra, Monetag Push zone 12374210, homepage In-Page Push zone 12374409, the Monetag-hosted service-worker dependency, GA4 homepage-only integration and Hostinger affiliate links.
+- Updated advertising disclosure for Adsterra inline banners and Hostinger affiliate links; Monetag browser Push is enabled, and In-Page Push is disabled.
 - Added one-hour expiry metadata and best-effort cleanup for the local IndexedDB crop handoff.
 - Added file-signature checks for DOCX, PDF and supported image types.
 - Added image pixel-dimension checks (25 megapixels / 12,000 px per side).
@@ -21,7 +21,7 @@ NOT COMPLETED AUTOMATICALLY (requires owner/provider account or live testing):
 - ads.txt seller records: exact Adsterra seller ID/record not provided; no IDs invented.
 - Google-certified CMP / IAB TCF configuration: requires selecting and configuring a CMP account.
 - GA4 Consent Mode and property retention/Signals settings: require GA4 account access and owner decisions.
-- Monetag remote service-worker code and ad-network runtime behaviour: provider-hosted code not included in ZIP; must be dynamically reviewed.
+- Restored the Monetag-only root service-worker file; registration cleanup when disabled remains best-effort.
 - Live mobile, conversion, redirect, network, Core Web Vitals and Search Console tests: require browser/live-site access.
 - No AdSense code installed; site remains not confirmed AdSense-ready.
 - No Content-Security-Policy was added because a strict policy can break current inline code, CDN libraries and advertising tags; it requires a separate staged CSP report-only test.
@@ -32,7 +32,7 @@ No live website, GitHub repository, Cloudflare setting, advertising account or a
 FOLLOW-UP SOURCE IMPROVEMENTS (29 November 2026)
 - Added a central monetization switch at assets/js/monetization-config.js. It remains enabled by default; setting enabled:false suppresses Adsterra, Monetag and Hostinger affiliate placements for an ad-free review.
 - Converted third-party ad tags into inert placeholders so provider scripts are not requested while monetization is disabled.
-- Added best-effort cleanup of the matching Monetag push subscription and root-level service-worker registration in disabled mode.
+- Added best-effort cleanup of any legacy root-level push subscription and service-worker registration.
 - Fixed PDF-to-Word OCR fallback so pages with sparse selectable text can also be OCR-processed.
 - Added a 100-megapixel aggregate limit to Images to PDF to reduce high-memory batch failures.
 - Updated OCR PDF export language and direction based on the selected OCR language and detected script.

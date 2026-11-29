@@ -76,3 +76,9 @@
 @media (prefers-reduced-motion: reduce) {
   .wtd-hostinger-placement, .wtd-hostinger-card { transition: none !important; }
 }
+
+
+/* Mobile: keep the reading/tool flow clean and reserve space for one inline ad. */
+@media (max-width: 680px) {
+  .wtd-hostinger-placement { display: none !important; }
+}

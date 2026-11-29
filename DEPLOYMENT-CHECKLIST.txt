@@ -27,13 +27,13 @@ CLOUDFLARE PAGES PREVIEW
 [ ] Check /robots.txt and /sitemap.xml.
 [ ] Test all articles and internal links.
 [ ] Test one desktop and one mobile viewport.
-[ ] With ad blockers disabled, verify Adsterra and Monetag load without covering upload, convert or download controls.
+[ ] With ad blockers disabled, verify the single mobile inline Adsterra placement loads without covering content or controls.
 [ ] Confirm no JavaScript errors or broken assets.
 
 BEFORE PRODUCTION
 [ ] Add a real monitored support/privacy contact email.
 [ ] Add the exact Adsterra seller record to /ads.txt from the dashboard. Do not guess seller IDs.
-[ ] Confirm Adsterra and Monetag zones are active and approved for wordtopdf.fun.
+[ ] Confirm the Adsterra zone is active and approved for wordtopdf.fun.
 [ ] Verify the central monetization switch at assets/js/monetization-config.js is set to enabled: true for normal operation.
 [ ] Review privacy disclosures and consent requirements for target visitor regions.
 [ ] Test every converter again.
@@ -45,13 +45,13 @@ BEFORE PRODUCTION
 
 ADVERTISING NOTES
 - Adsterra 300x250 banner is retained on 19 selected pages.
-- Monetag Push Notifications (zone 12374210) run on configured pages; In-Page Push (zone 12374409) runs on the homepage only.
+- On mobile homepage widths of 640px and below, the Adsterra banner appears inline between Document Scanner and QR Code Generator.
+- Hostinger affiliate placements are hidden on mobile.
+- Monetag browser Push (zone 12374210) and its root sw.js are restored; In-Page Push remains disabled.
 - All paid advertising and Hostinger affiliate placements can be temporarily suppressed by setting enabled:false in assets/js/monetization-config.js.
-- Before an AdSense review, deploy that setting to a preview and confirm no bauval.org, 5gvci.com or nap5k.com requests appear in DevTools Network. Check that the site's /sw.js registration and push subscription are removed.
-- Monetag standalone Push Notifications, zone 12374210, are installed on active HTML pages with the matching root-level sw.js service worker.
-- The old In-Page Push zone 12364901 and old service-worker zone 12363986 have been replaced.
+- Before an AdSense review, deploy that setting to a preview and confirm no ad-provider requests appear in DevTools Network. Check that any legacy /sw.js registration and push subscription are removed.
 - Do not click your own ads or use artificial traffic.
-- Actual account approval and fill must be checked in the publisher dashboards.
+- Actual account approval and ad fill must be checked in the publisher dashboards.
 
 IMPORTANT
 - Do not follow the old GitHub Pages deployment instructions that may appear in legacy project notes.

@@ -1,0 +1,11 @@
+WORDTOPDF MOBILE INLINE AD UPDATE
+
+- Restored Monetag browser Push (zone 12374210) on 31 canonical pages. In-Page Push remains removed.
+- Restored the Monetag root service worker. When Push or all ads are disabled, the controller attempts to unsubscribe and unregister its /sw.js registration on the next page visit.
+- On mobile (640px and below), the homepage Adsterra banner placement moves into the tool list after Document Scanner and before QR Code Generator.
+- Hostinger affiliate placements are hidden on mobile, so the page does not stack the affiliate card with the inline ad.
+- Desktop placement order is preserved.
+- The existing Adsterra zone is configured as a 300x250 iframe. CSS can position it inline, but cannot convert its creative into the short native/adaptive format shown in the reference image. To get that exact horizontal native style, replace the existing provider snippet with an Adsterra Native Banner or approved Google AdSense in-feed/adaptive ad snippet from the relevant account. Do not invent publisher or slot IDs.
+- Set enabled:false in assets/js/monetization-config.js to suppress all paid ad and affiliate placements before an AdSense review. Google Analytics remains separate.
+
+This is a source-code update only. Preview and test the deployed site on a real mobile browser before publishing.

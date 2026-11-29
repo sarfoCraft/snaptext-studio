@@ -206,4 +206,42 @@
   }
 
   addHostingerAffiliatePlacement();
+
+  // Mobile homepage: show one inline banner between Document Scanner and QR Code.
+  // Desktop keeps the existing placement order and layout.
+  function placeHomepageAdInlineOnMobile() {
+    var home = document.getElementById('wordtopdf-home');
+    var toolsGrid = document.querySelector('#tools .home-tool-links');
+    var documentScanner = toolsGrid && toolsGrid.querySelector('[data-tool="document-scanner"]');
+    var ad = home && home.querySelector(':scope > .wtd-ad-placement');
+    if (!home || !toolsGrid || !documentScanner || !ad || !ad.parentNode) return;
+
+    var origin = ad.parentNode;
+    var marker = document.createComment(' WordToPDF homepage ad original position ');
+    origin.insertBefore(marker, ad);
+
+    var mobileQuery = window.matchMedia('(max-width: 640px)');
+    function updatePlacement() {
+      if (mobileQuery.matches) {
+        if (ad.parentNode !== toolsGrid) {
+          documentScanner.insertAdjacentElement('afterend', ad);
+        }
+        ad.classList.add('wtd-ad-placement--inline-feed');
+      } else {
+        ad.classList.remove('wtd-ad-placement--inline-feed');
+        if (marker.parentNode && ad.parentNode !== marker.parentNode) {
+          marker.parentNode.insertBefore(ad, marker.nextSibling);
+        }
+      }
+    }
+
+    updatePlacement();
+    if (mobileQuery.addEventListener) {
+      mobileQuery.addEventListener('change', updatePlacement);
+    } else if (mobileQuery.addListener) {
+      mobileQuery.addListener(updatePlacement);
+    }
+  }
+
+  placeHomepageAdInlineOnMobile();
 })();
