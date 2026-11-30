@@ -198,18 +198,27 @@
 
     if (!isHome && !isTool && !isToolsDirectory && !isArticlesIndex && !isArticle) return;
 
+    var placementVariant = isTool ? 'wtd-hostinger-placement--tool' :
+      (isArticlesIndex || isArticle) ? 'wtd-hostinger-placement--article' :
+      isToolsDirectory ? 'wtd-hostinger-placement--directory' :
+      'wtd-hostinger-placement--home';
+
     if (!document.querySelector('link[data-hostinger-affiliate-css]')) {
       var css = document.createElement('link');
       css.rel = 'stylesheet';
-      css.href = '/assets/css/hostinger-affiliate.css?v=20261130-v080';
+      css.href = '/assets/css/hostinger-affiliate.css?v=20261130-side-rail-v103';
       css.setAttribute('data-hostinger-affiliate-css', '');
       css.addEventListener('load', function () { document.documentElement.classList.add('wtd-hostinger-css-ready'); }, { once: true });
       document.head.appendChild(css);
     }
-    if (document.querySelector('.wtd-hostinger-placement')) return;
+    var existingPlacement = document.querySelector('.wtd-hostinger-placement');
+    if (existingPlacement) {
+      existingPlacement.classList.add(placementVariant);
+      return;
+    }
 
     var placement = document.createElement('aside');
-    placement.className = 'wtd-hostinger-placement';
+    placement.className = 'wtd-hostinger-placement ' + placementVariant;
     placement.setAttribute('aria-label', 'Hostinger affiliate advertisement');
 
     var card = document.createElement('div');
