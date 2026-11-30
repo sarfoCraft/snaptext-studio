@@ -191,7 +191,7 @@
     ];
 
     var isHome = path === '/';
-    var isTool = toolPaths.indexOf(path) !== -1;
+    var isTool = toolPaths.indexOf(path) !== -1 || !!document.querySelector('main.tool-page, main.ocr-tool-page');
     var isToolsDirectory = path === '/tools/';
     var isArticlesIndex = path === '/articles/';
     var isArticle = /^\/articles\/[^/]+\/$/.test(path);
@@ -201,7 +201,7 @@
     if (!document.querySelector('link[data-hostinger-affiliate-css]')) {
       var css = document.createElement('link');
       css.rel = 'stylesheet';
-      css.href = '/assets/css/hostinger-affiliate.css?v=20261130-adsense1';
+      css.href = '/assets/css/hostinger-affiliate.css?v=20261130-v080';
       css.setAttribute('data-hostinger-affiliate-css', '');
       css.addEventListener('load', function () { document.documentElement.classList.add('wtd-hostinger-css-ready'); }, { once: true });
       document.head.appendChild(css);

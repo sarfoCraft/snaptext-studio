@@ -1,5 +1,5 @@
 /*
- * WordToPDF Engine v0.2.2
+ * WordToPDF Engine v0.2.4
  * Original JavaScript PDF parser, text reader, writer and page operations.
  * No third-party conversion libraries or remote conversion APIs are used.
  *
@@ -15,7 +15,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '0.2.2';
+  const VERSION = '0.2.4';
   const INHERITABLE_PAGE_KEYS = ['Resources', 'MediaBox', 'CropBox', 'Rotate', 'BleedBox', 'TrimBox', 'ArtBox', 'UserUnit'];
 
   class EngineError extends Error {
@@ -721,15 +721,29 @@
         try {
           const ds = new DecompressionStream('deflate');
           const writer = ds.writable.getWriter();
-          await writer.write(bytes); await writer.close();
           const reader = ds.readable.getReader();
           const chunks = []; let total = 0;
-          while (true) {
-            const item = await reader.read();
-            if (item.done) break;
-            total += item.value.length;
-            accountDecodedBytes(budget, item.value.length, streamTotal + total);
-            chunks.push(item.value);
+          // Drain the readable side while writing. Waiting for writer.close()
+          // before reading can deadlock browsers when the decompressed output
+          // exceeds the TransformStream's internal backpressure queue.
+          const consume = (async () => {
+            while (true) {
+              const item = await reader.read();
+              if (item.done) break;
+              total += item.value.length;
+              accountDecodedBytes(budget, item.value.length, streamTotal + total);
+              chunks.push(item.value);
+            }
+          })();
+          try {
+            await writer.write(bytes);
+            await writer.close();
+            await consume;
+          } catch (error) {
+            try { await writer.abort(error); } catch (_) {}
+            try { await reader.cancel(error); } catch (_) {}
+            try { await consume; } catch (_) {}
+            throw error;
           }
           streamTotal += total;
           bytes = concatBytes(chunks);
@@ -751,7 +765,7 @@
         bytes = decodeASCIIHex(bytes, budget && budget.maxStream); streamTotal += bytes.length; accountDecodedBytes(budget, bytes.length, streamTotal);
       } else if (f === 'RunLengthDecode' || f === 'RL') {
         bytes = decodeRunLength(bytes, budget && budget.maxStream); streamTotal += bytes.length; accountDecodedBytes(budget, bytes.length, streamTotal);
-      } else if (f) throw new EngineError('PDF stream filter ' + f + ' is not supported by engine v0.2.2.', 'PDF_FILTER_UNSUPPORTED');
+      } else if (f) throw new EngineError('PDF stream filter ' + f + ' is not supported by engine v0.2.3.', 'PDF_FILTER_UNSUPPORTED');
     }
     return bytes;
   }
@@ -1486,6 +1500,34 @@
     return writePdf(pruned, { Root: rootRef, Info: infoRef }, doc.version);
   }
 
+  // Limited standard document-information editor. This is not a metadata scrubber.
+  async function editDocumentInfo(input, changes) {
+    const doc = await parse(input);
+    const copied = remapObjects(doc, 1);
+    const root = doc.trailer.get('Root');
+    const rootRef = new PDFRef(copied.remap.get(root.id), 0);
+    const oldInfo = doc.trailer.get('Info');
+    let infoRef = oldInfo instanceof PDFRef ? new PDFRef(copied.remap.get(oldInfo.id), 0) : null;
+    let info = infoRef && copied.objects.get(infoRef.id)?.value;
+    if (!(info instanceof PDFDict)) {
+      const id = maxObjectId(copied.objects) + 1;
+      info = new PDFDict([]); infoRef = new PDFRef(id, 0);
+      copied.objects.set(id, { id, gen: 0, value: info });
+    }
+    for (const key of ['Title', 'Author', 'Subject']) {
+      if (!Object.prototype.hasOwnProperty.call(changes || {}, key)) continue;
+      const text = String(changes[key]);
+      if (text.length > 200) throw new EngineError('Metadata fields are limited to 200 characters.', 'PDF_INFO_LIMIT');
+      if (!text) { info.delete(key); continue; }
+      const bytes = new Uint8Array(2 + text.length * 2); bytes[0] = 254; bytes[1] = 255;
+      for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); bytes[2 + i * 2] = c >> 8; bytes[3 + i * 2] = c & 255; }
+      info.set(key, new PDFString(bytes));
+    }
+    sanitizeGeneratedDocument(copied.objects, rootRef);
+    const pruned = pruneUnreachableObjects(copied.objects, [rootRef, infoRef]);
+    return writePdf(pruned, { Root: rootRef, Info: infoRef }, doc.version);
+  }
+
   function downloadBytes(bytes, filename, mime) {
     const blob = new Blob([bytes], { type: mime || 'application/pdf' });
     const url = URL.createObjectURL(blob);
@@ -1507,6 +1549,7 @@
     split,
     removePages,
     rotatePages,
+    editDocumentInfo,
     downloadBytes
   });
 });
