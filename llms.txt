@@ -1,25 +1,37 @@
 # WordToPDF
 
-> WordToPDF provides browser-based document, PDF, image, OCR and text utilities. Tool availability and format limits are stated on each tool page.
+WordToPDF is a browser-based collection of document and image utilities. The website includes PDF, Word, spreadsheet, presentation, OCR, image and text workflows. Each tool page documents its supported file types and limitations.
 
-## Main pages
-- https://wordtopdf.fun/
-- https://wordtopdf.fun/tools/
-- https://wordtopdf.fun/about/
-- https://wordtopdf.fun/contact/
-- https://wordtopdf.fun/privacy-policy/
-- https://wordtopdf.fun/editorial-policy/
-- https://wordtopdf.fun/articles/
+## Main directories
+- https://wordtopdf.fun/tools/ : Browse the current tool directory.
+- https://wordtopdf.fun/articles/ : Read practical document and PDF guides.
+- https://wordtopdf.fun/about/ : About WordToPDF.
+- https://wordtopdf.fun/privacy-policy/ : Privacy and processing information.
+- https://wordtopdf.fun/contact/ : Contact and feedback.
+
+## Featured tools
+- https://wordtopdf.fun/word-to-pdf/
+- https://wordtopdf.fun/pdf-to-word/
+- https://wordtopdf.fun/compress-pdf/
+- https://wordtopdf.fun/merge-pdf/
+- https://wordtopdf.fun/split-pdf/
+- https://wordtopdf.fun/ocr-pdf/
+- https://wordtopdf.fun/pdf-to-images/
+- https://wordtopdf.fun/images-to-pdf/
+
+## Guides
+- https://wordtopdf.fun/articles/what-is-a-pdf-file/
+- https://wordtopdf.fun/articles/what-is-ocr/
+- https://wordtopdf.fun/articles/digital-signature-vs-wet-signature/
+- https://wordtopdf.fun/articles/how-to-compress-pdf-to-specific-size/
+- https://wordtopdf.fun/articles/how-to-go-paperless/
+- https://wordtopdf.fun/articles/how-to-insert-pdf-into-powerpoint/
+- https://wordtopdf.fun/articles/can-a-pdf-have-a-virus/
+
+- https://wordtopdf.fun/articles/browser-based-vs-desktop-pdf-tools/
 
 ## Important limitations
-- Some advanced tools are marked Coming Soon or remain under testing. Do not assume every listed feature is production-verified.
-- First-party browser workflows process selected files locally where the tool page says so. Some tools load third-party browser libraries.
-- OCR and text extraction can contain errors and should be reviewed.
-- PDF-to-Word and spreadsheet exports may not preserve complex formatting.
-- PDF compression may rasterize pages and remove selectable text or interactive elements.
-- A visual signature is not a cryptographic digital signature.
-- Page removal is not the same as secure redaction.
+Some preview workflows are limited or under testing and are marked noindex. Do not describe every tool as fully supported. PDF password encryption and PDF/A conversion remain under development. Several image, Office and PDF workflows have format-specific limitations stated on their individual pages.
 
-## Discovery
-- Sitemap: https://wordtopdf.fun/sitemap.xml
-- Robots: https://wordtopdf.fun/robots.txt
+## Processing and privacy
+Many first-party workflows process files in the browser. Some tools load third-party libraries or browser translation models. Optional advertising and analytics use separate consent controls. Consult the Privacy Policy and the individual tool page for details.
