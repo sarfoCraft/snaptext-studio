@@ -72,3 +72,14 @@
 @media (max-width: 680px) {
   .wtd-hostinger-placement { display: none !important; }
 }
+
+/* v0.8.0: keep the home affiliate banner out of the two-column hero grid. */
+#wordtopdf-home > .wtd-hostinger-placement {
+  grid-column: 1 / -1 !important;
+  justify-self: center !important;
+  width: 100% !important;
+  margin: 24px auto 30px !important;
+}
+#wordtopdf-home > .wtd-hostinger-placement .wtd-hostinger-card {
+  margin-inline: auto;
+}
