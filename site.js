@@ -132,7 +132,7 @@
     if (!document.querySelector('link[data-hostinger-affiliate-css]')) {
       var css = document.createElement('link');
       css.rel = 'stylesheet';
-      css.href = '/assets/css/hostinger-affiliate.css?v=20261128-hostingerfix2';
+      css.href = '/assets/css/hostinger-affiliate.css?v=20261130-side-rail-v103';
       css.setAttribute('data-hostinger-affiliate-css', '');
       document.head.appendChild(css);
     }
