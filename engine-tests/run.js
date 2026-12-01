@@ -10,7 +10,7 @@ const Engine = require('../assets/js/wordtopdf-engine/core.js');
   assert.ok(one.length > 300, 'writer should return PDF bytes');
   const oneInfo = await Engine.inspect(one);
   assert.equal(oneInfo.pageCount, 1);
-  assert.equal(oneInfo.engineVersion, '0.2.2');
+  assert.equal(oneInfo.engineVersion, '0.2.4');
   const oneText = await Engine.extractText(one);
   assert.match(oneText[0].text, /WordToPDF Engine test page one/);
 
