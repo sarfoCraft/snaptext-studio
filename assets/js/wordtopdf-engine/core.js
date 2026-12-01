@@ -736,9 +736,12 @@
             }
           })();
           try {
-            await writer.write(bytes);
-            await writer.close();
-            await consume;
+            // Observe both promises immediately: the reader may reject before the
+            // writer finishes when a decoded-data budget is exceeded.
+            await Promise.all([consume, (async () => {
+              await writer.write(bytes);
+              await writer.close();
+            })()]);
           } catch (error) {
             try { await writer.abort(error); } catch (_) {}
             try { await reader.cancel(error); } catch (_) {}

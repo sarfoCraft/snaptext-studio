@@ -60,7 +60,7 @@
   function applyConsent() {
     var choices = consent();
     var adsAllowed = !!(enabled && choices && choices.adsAllowed());
-    var pushAllowed = !!(adsAllowed && config.monetagPush === true && choices.pushAllowed());
+    var pushAllowed = !!(adsAllowed && config.monetagPush === true && typeof choices.pushAllowed === 'function' && choices.pushAllowed());
     document.documentElement.setAttribute('data-monetization', adsAllowed ? 'on' : 'off');
     document.documentElement.setAttribute('data-push-consent', pushAllowed ? 'on' : 'off');
 

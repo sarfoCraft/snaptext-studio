@@ -206,7 +206,7 @@
     if (!document.querySelector('link[data-hostinger-affiliate-css]')) {
       var css = document.createElement('link');
       css.rel = 'stylesheet';
-      css.href = '/assets/css/hostinger-affiliate.css?v=20261130-side-rail-v103';
+      css.href = '/assets/css/hostinger-affiliate.css?v=20261201-side-rail-v104';
       css.setAttribute('data-hostinger-affiliate-css', '');
       css.addEventListener('load', function () { document.documentElement.classList.add('wtd-hostinger-css-ready'); }, { once: true });
       document.head.appendChild(css);
