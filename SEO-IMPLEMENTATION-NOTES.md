@@ -1,3 +1,5 @@
+> Historical implementation notes from earlier releases. Current source and monetization status are documented in `SOURCE-AUDIT-v1.0.6.md`, `AD-PLACEMENT-AUDIT.md` and `ADSENSE-APPLICATION-CHECKLIST.md`.
+
 # WordToPDF SEO implementation notes
 
 Updated: 28 November 2026
@@ -23,8 +25,8 @@ Updated: 28 November 2026
 ## Advertising integrations updated
 
 - Adsterra 300 × 250 banner tag: retained on 19 selected pages.
-- Monetag browser Push is restored on canonical pages; In-Page Push remains disabled.
-- The Monetag-only root `/sw.js` service worker file is restored; the controller attempts cleanup when Push or all ads are disabled.
+- Monetag browser Push and In-Page Push are disabled in v1.0.6; page-level push placeholders have been removed.
+- Root `/sw.js` is now a retirement worker that attempts to remove any legacy push subscription and unregister itself.
 - On mobile homepage widths of 640 px and below, the Adsterra banner moves inline after Document Scanner and before QR Code Generator.
 - Hostinger affiliate placements are hidden on mobile and retained for larger screens.
 - Before an AdSense review, set `enabled: false` in `assets/js/monetization-config.js` to suppress all paid ad and affiliate placements. Google Analytics is separate.
@@ -49,6 +51,10 @@ Updated: 28 November 2026
     approved for wordtopdf.fun in their dashboards. Code inspection
     cannot verify account-level approval, actual fill rate or the ads
     users see.
+
+## Current worldwide and multilingual direction
+
+The notes below record the earlier English keyword work. For the current worldwide plan, keep English as the source version and launch translated URL sets only after the tool interface, help content, privacy copy and metadata have been translated and reviewed by native speakers. See `MULTILINGUAL-SEO-IMPLEMENTATION-v1.0.6.md`. Do not add `hreflang` for translations that are not live.
 
 ## Keyword strategy guardrails
 

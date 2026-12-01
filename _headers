@@ -34,3 +34,21 @@
 /sw.js
   Cache-Control: no-cache
   Service-Worker-Allowed: /
+
+/assets/app.css
+  Cache-Control: public, max-age=604800
+
+/assets/app.js
+  Cache-Control: public, max-age=604800
+
+/assets/tool-icons/*
+  Cache-Control: public, max-age=604800
+
+/favicon.svg
+  Cache-Control: public, max-age=604800
+
+/feed.xml
+  Cache-Control: public, max-age=3600
+
+/ads.txt
+  Cache-Control: public, max-age=3600

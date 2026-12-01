@@ -1,14 +1,14 @@
-# WordToPDF advertising setup guide
+# WordToPDF advertising setup guide, v1.0.6
 
 ## Current advertising behaviour
 
 - Adsterra 300 × 250 banner placeholders remain on selected homepage, tool and guide pages.
 - The homepage mobile placement is positioned inline between the Document Scanner and QR Code Generator cards after advertising consent.
 - Static and dynamically inserted Hostinger affiliate placements are hidden until advertising consent.
-- Monetag browser Push (zone 12374210) is not loaded automatically. It requires advertising consent, a separate browser-notification action and granted browser permission. In-Page Push remains disabled.
+- Monetag browser Push and In-Page Push are disabled. The old page-level push tags have been removed. The updated site attempts to unsubscribe and unregister the legacy `/sw.js` worker when a visitor returns.
 - Google Analytics is loaded on the homepage only after separate analytics consent.
 
-The existing Adsterra code is a 300 × 250 iframe. It can be positioned inline, but it cannot be turned into the short horizontal native/adaptive creative shown in the supplied reference image through CSS. To use that exact format, replace the existing provider snippet with an Adsterra Native Banner snippet or an approved Google AdSense in-feed/adaptive snippet from the relevant account. Do not invent publisher or ad-slot IDs.
+The existing Adsterra code is a 300 × 250 iframe. It cannot be turned into a short horizontal native/adaptive creative through CSS. To use that format, replace the existing provider snippet with an approved Native Banner or AdSense in-feed/adaptive snippet from the relevant account. Do not invent publisher or ad-slot IDs.
 
 ## Temporary ad-free review mode
 
@@ -22,33 +22,29 @@ window.WordToPDFMonetizationConfig = {
 };
 ```
 
-Deploy this setting to a Cloudflare Pages preview before applying for AdSense. Verify in browser DevTools Network that no Adsterra, Monetag or Hostinger advertising requests load. The controller attempts to unsubscribe and unregister the matching `/sw.js` push service worker. Google Analytics is separate and is not controlled by this switch.
+Deploy this setting to a Cloudflare Pages preview before an AdSense review. Verify in browser DevTools Network that no Adsterra or Hostinger advertising requests load after rejecting advertising. Google Analytics is separate and remains subject to its own analytics choice. The controller attempts to remove the legacy `/sw.js` push registration.
 
-After the review, set `enabled: true` and `monetagPush: true` if you want to restore the existing Adsterra, browser Push and Hostinger placements, subject to applicable consent and policy requirements. Keep `monetagInPagePush: false`.
+After the review, `enabled: true` restores only the existing consent-gated Adsterra banner and Hostinger affiliate placements. Do not set `monetagPush: true` unless the browser-push integration is deliberately re-evaluated and separately approved for use.
 
-This switch is not a consent-management platform and does not replace any consent requirements.
+This switch and the first-party preference UI are not a consent-management platform and do not replace region-specific consent requirements.
 
 ## ads.txt and privacy
 
-The root `/ads.txt` file contains comments only because the exact Adsterra seller record was not supplied. Add the seller line exactly as shown in the Adsterra dashboard. Do not guess publisher IDs, seller IDs, account types or certification IDs.
+The root `/ads.txt` file contains comments only because the exact Adsterra seller record was not supplied. Add the seller line exactly as shown in the Adsterra dashboard. Do not guess publisher IDs, seller IDs, account types or certification IDs. Add Google's seller line only when Google provides the exact record.
 
-The Privacy Policy describes Adsterra banners, Monetag browser Push and the Hostinger affiliate promotion. This starter policy is not legal advice or a certified consent-management platform. Check consent requirements for visitor regions and configure a suitable consent-management solution where required.
+The Privacy Policy describes Adsterra banners and the Hostinger affiliate promotion. It also explains that the old browser-push integration is disabled and that legacy worker cleanup is attempted on revisit. This policy is not legal advice or a certified consent-management platform.
 
 ## Testing checklist
 
 1. Extract this ZIP and copy its contents into the repository root. Do not upload the ZIP itself.
 2. Deploy to a Cloudflare Pages preview before production.
-3. Test the homepage at a mobile viewport (640 px wide or narrower). First reject advertising and confirm no provider request. Then allow advertising and confirm one inline banner appears between Document Scanner and QR Code Generator when Adsterra returns an ad.
-4. Verify browser Push does not load by default. After the visitor allows advertising, separately enables browser notifications and grants browser permission, confirm zone 12374210 can load. Verify no In-Page Push zone 12374409 requests or floating ad overlays.
-5. Confirm the Adsterra `bauval.org` request loads and an iframe is inserted when inventory is available.
-6. Test one desktop and one mobile viewport. Confirm no ad covers upload, convert, progress or download controls.
-7. Never click your own ads or use bots, incentives or artificial traffic.
-
-
-## ads.txt seller record required
-
-The current ads.txt file intentionally contains no fabricated seller record. Copy the exact Adsterra seller line from the publisher dashboard and add it to /ads.txt before relying on ads.txt authorization. Do not derive the publisher ID from an ad zone key. The same rule applies to any future Google AdSense seller record.
+3. Reject advertising and confirm no Adsterra or Hostinger advertising request is made. Separately allow advertising and confirm the relevant placements load only where expected.
+4. Confirm no Monetag push tag is requested and no browser-notification permission prompt appears.
+5. Confirm the old `/sw.js` registration is removed after revisiting the deployed site in a browser that previously granted push permission.
+6. Confirm the Adsterra `bauval.org` request loads and an iframe is inserted when inventory is available.
+7. Test one desktop and one mobile viewport. Confirm no ad covers upload, convert, progress or download controls.
+8. Never click your own ads or use bots, incentives or artificial traffic.
 
 ## Consent behaviour
 
-Advertising tags and affiliate placements are held until the visitor selects Allow advertising or Allow optional services. Monetag browser push additionally requires a separate opt-in and browser notification permission. The built-in preference control is a basic first-party opt-in, not a Google-certified CMP or IAB TCF implementation. Configure a certified CMP before serving personalized ads where required.
+Advertising tags and affiliate placements are held until the visitor allows advertising. Google Analytics is separate and requires analytics consent. The built-in preference control is a basic first-party opt-in, not a Google-certified CMP or IAB TCF implementation. Configure a certified CMP before serving personalized ads where required.

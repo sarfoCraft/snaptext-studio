@@ -1,3 +1,5 @@
+> Historical review for v0.6.1. Superseded by `ADSENSE-APPLICATION-CHECKLIST.md` and `SOURCE-AUDIT-v1.0.6.md`. Do not use this document as the current Monetag or consent configuration.
+
 # WordToPDF AdSense compliance review, v0.6.1
 
 Audit date: 30 November 2026
