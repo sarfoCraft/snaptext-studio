@@ -1,36 +1,43 @@
-# WordToPDF advertising placement audit, v1.0.6
+# WordToPDF advertising placement audit, v1.0.10
 
-## Current configuration
+Audit date: 3 December 2026
 
-- **Adsterra:** existing 300 × 250 display banner placeholders remain on selected pages. The provider tag is not loaded until the visitor allows advertising.
-- **Hostinger affiliate:** static and dynamically inserted placements are hidden until advertising opt-in. Mobile layout rules continue to hide the affiliate card where applicable.
-- **Monetag Push:** disabled in the central configuration and removed from page HTML. The updated page controller attempts to unsubscribe and unregister the old same-origin `/sw.js` worker on revisit.
+## Current placements
+
+- **Adsterra:** one 300 × 250 banner placement is present on each of the 166 canonical tool pages. This release retains the 18 existing tool-page placements and adds 148 placements to tool pages that previously had none.
+- **Other Adsterra placements:** the homepage and five guide pages retain their existing placements. Total source placements: 172 (166 tools, one homepage, five guide pages).
+- **Hostinger affiliate:** the existing site controller inserts the affiliate placement on the homepage, Tools directory, all canonical tool pages, and guide pages after advertising consent. The existing responsive CSS hides the Hostinger card on narrow mobile viewports.
+- **Monetag Browser Push:** the existing optional browser-push integration is preserved on pages that contain its placeholder. It loads only after advertising consent, a separate visitor action to enable browser notifications, and browser-level notification permission. The `Allow optional services` button alone does not enable push.
 - **Monetag In-Page Push:** disabled.
-- **Service worker:** `/sw.js` is now a retirement worker. It does not import provider code, subscribe users, display notifications or cache site files. It attempts to unsubscribe any existing push subscription and unregister itself.
-- **Custom 404 page:** remains free of ad placement and push tags.
+- **Google AdSense:** not installed in this source package.
+- **Consent:** advertising tags remain blocked until the visitor allows advertising. Rejecting advertising prevents the optional advertising tags from loading.
 
-## Mobile homepage placement
+## Provider delivery warning
 
-1. At viewport widths of 640 px and below, the single homepage Adsterra banner is positioned in the tool-card list after **Document Scanner** and before **QR Code Generator**.
-2. The banner remains hidden until the visitor opts in and the Adsterra loader inserts an iframe. If no iframe appears within 30 seconds, the placement remains empty and does not cover tool controls.
-3. The Hostinger affiliate card is hidden on mobile and remains hidden until advertising opt-in.
-4. No browser-push tag should load and the site should not request notification permission in this release.
-5. The current Adsterra zone is a 300 × 250 iframe. CSS cannot convert it to a short native/adaptive creative. Use an approved Native Banner snippet or approved AdSense in-feed/adaptive code from the provider account. Do not invent publisher or slot IDs.
+A live browser check on 3 December 2026 accepted optional advertising consent on the homepage. The Adsterra slot displayed `Advertisement could not be loaded.` No Adsterra creative was delivered in that test. The source package preserves the existing Adsterra zone key and loader URL, but source code cannot force an ad network to serve inventory.
 
-## Ad-free review mode
+After deployment, verify the Adsterra zone is active, the domain is approved in the publisher dashboard, the supplied tag is current, and no browser privacy tool or network filter blocks the request. Do not replace the zone key with a guessed value.
 
-All Adsterra and Hostinger placements use `assets/js/monetization-config.js`.
+## ads.txt
 
-Set `enabled: false` before an AdSense review, deploy to a preview, and verify in browser DevTools Network that no Adsterra or Hostinger requests are made. The controller attempts to unsubscribe and unregister the matching `/sw.js` registration. Google Analytics is separate and still requires separate analytics consent. This switch and the built-in preference panel are not a certified CMP.
+The root `/ads.txt` contains comments only because the exact authorized seller record was not supplied. Add the record exactly as shown in the Adsterra publisher dashboard. Do not invent publisher IDs, seller IDs, account types, or certification IDs. Add Google's seller record only if Google provides the exact line and AdSense is installed.
+
+## Layout and user experience
+
+- Each canonical tool page has one inline Adsterra slot. The slot is hidden until advertising is allowed and the provider inserts a creative.
+- The existing controller reserves a 300 × 250 space while an ad loads, reports no-fill or network errors, and does not cover file inputs, conversion controls, progress, or downloads.
+- The Hostinger affiliate placement remains a separate, clearly labelled affiliate promotion with a disclosure and `sponsored nofollow` link attributes.
+- The custom 404 page remains free of ad placements.
+- No automatic browser notification prompt is triggered by the general advertising-consent button.
 
 ## Owner checks
 
-- Add the exact Adsterra seller record to `/ads.txt` from the publisher dashboard. Do not guess IDs.
-- Configure a certified CMP / IAB TCF solution where required for the target regions and ad types.
-- Verify actual ad fill and creative behaviour in a real browser. Source code cannot verify publisher-account approval or the ad creative returned by the provider.
-- Confirm the mailbox listed on the Contact page is monitored.
-- Never click your own ads or use artificial traffic.
+1. Add the exact Adsterra seller record to `/ads.txt`.
+2. Verify the Adsterra zone and live creative delivery in the publisher dashboard after deployment.
+3. Check one desktop and one mobile viewport on a production-like preview. Confirm ad content does not overlap upload, convert, progress, or download controls.
+4. Confirm rejecting advertising prevents Adsterra and Hostinger advertising requests.
+5. Confirm the separate Monetag browser-push action is not triggered by the general advertising-consent button.
+6. Configure a certified CMP / IAB TCF solution where required for the target regions and ad types.
+7. Never click your own ads or use bots, incentives, or artificial traffic.
 
-## Release note
-
-Version 1.0.6 disables the previous browser-push ad integration. Existing Adsterra banner placements and Hostinger affiliate placements are preserved. No new ad placements were added in this release.
+This report describes source configuration and one live observation. It does not certify publisher approval, guaranteed ad fill, legal compliance, or completion of every tool workflow test.

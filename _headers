@@ -41,7 +41,10 @@
 /assets/app.js
   Cache-Control: public, max-age=604800
 
-/assets/tool-icons/*
+/assets/tool-icons-1/*
+  Cache-Control: public, max-age=604800
+
+/assets/tool-icons-2/*
   Cache-Control: public, max-age=604800
 
 /favicon.svg

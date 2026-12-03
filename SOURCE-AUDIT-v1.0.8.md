@@ -30,7 +30,7 @@ Source basis: WordToPDF v1.0.7 package plus the five user-supplied reports dated
 - Added meaningful alt text to previously empty image alternatives.
 - Kept image dimensions, existing lazy-loading, modern SVG/WebP assets, and browser-first conversion flows.
 - Added font-origin preconnect where Google Fonts are used; existing font requests already include display=swap.
-- Added cache headers for `/assets/app.css`, `/assets/app.js`, `/assets/tool-icons/*`, `/favicon.svg`, `/feed.xml`, and `/ads.txt`.
+- Added cache headers for `/assets/app.css`, `/assets/app.js`, `/assets/tool-icons-1/* and /assets/tool-icons-2/*`, `/favicon.svg`, `/feed.xml`, and `/ads.txt`.
 
 ## Findings that should not be blindly changed
 

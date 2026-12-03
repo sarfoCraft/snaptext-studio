@@ -1,10 +1,10 @@
-WORDTOPDF.FUN: QUICK UPLOAD NOTES
+WORDTOPDF v1.0.10 UPLOAD NOTES
 
-1. Extract this ZIP.
-2. Open the extracted folder and copy all of its contents into the root of your existing GitHub repository. Do not create an extra nested folder and do not delete the .git folder.
-3. Commit and push the changes to a testing branch. Wait for Cloudflare Pages to deploy the preview.
-4. Test the homepage and one PDF tool on a phone.
-5. Confirm only one inline Adsterra banner appears between Document Scanner and QR Code Generator when the ad zone returns an ad. Confirm no Monetag floating overlays appear.
-6. Test the mobile layout and every conversion flow before production deployment.
+1. Extract wordtopdf-v1.0.10-github-ready.zip and copy its contents into the repository root.
+2. Do not add an extra nested project folder.
+3. For GitHub browser uploads, use the numbered parts inside wordtopdf-v1.0.10-github-upload-batches.zip. Each part contains no more than 90 files and preserves original paths.
+4. Extract every part into the same repository root so the original structure is reconstructed.
+5. Deploy to a Preview first. Check tool workflows, ad consent, actual Adsterra fill, ads.txt, robots.txt and both sitemaps.
+6. The exact Adsterra ads.txt seller record still needs to be copied from the publisher dashboard. Do not guess it.
 
-This update restores Monetag browser Push (zone 12374210) and its root service worker, keeps In-Page Push disabled, hides Hostinger affiliate placements on mobile, and moves the single homepage Adsterra banner inline between the Document Scanner and QR Code Generator cards. The current Adsterra creative remains a 300x250 iframe; a true short native/adaptive creative requires a native ad snippet from the provider.
+The full ZIP is the easiest option when using Git or local extraction.
