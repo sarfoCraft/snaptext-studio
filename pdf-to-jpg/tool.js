@@ -46,7 +46,7 @@
       const pdfjs = await loadGlobal('pdfjsLib','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
       const JSZip = await loadGlobal('JSZip','/assets/vendor/jszip.min.js?v=20261129-v022speed1');
       pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-      const task=pdfjs.getDocument({data:new Uint8Array(bytes)});
+      const task=pdfjs.getDocument({data:new Uint8Array(bytes),isEvalSupported:false});
       let pdf;const zip=new JSZip();let total=0;
       try {pdf=await task.promise;if(pdf.numPages>100)throw Error('This version supports up to 100 pages per conversion.');
       for(let i=1;i<=pdf.numPages;i++){
