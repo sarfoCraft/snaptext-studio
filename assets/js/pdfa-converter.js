@@ -18,6 +18,7 @@
     status.className = 'tool-status' + (kind ? ' ' + kind : '');
   }
   function loadPdfJs() {
+    if (window.WordToPDFLibraries) return window.WordToPDFLibraries.load('pdfjsLib', PDFJS_URL).then(lib => { lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL; return lib; });
     if (window.pdfjsLib) {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
       return Promise.resolve(window.pdfjsLib);
@@ -46,7 +47,7 @@
       pdfLibPromise = import(PDF_LIB_URL).then(module => {
         if (!module.PDFDocument) throw new Error('The PDF/A library did not initialize.');
         return module;
-      });
+      }).catch(error => { pdfLibPromise = undefined; throw error; });
     }
     return pdfLibPromise;
   }

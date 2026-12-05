@@ -11,7 +11,7 @@
     if (!file || !file.size) return Promise.reject(new Error('Choose a non-empty PDF file first.'));
     if (file.size > 50 * 1024 * 1024) return Promise.reject(new Error('Choose a PDF smaller than 50 MB.'));
     const requestId = nextId++;
-    const worker = new Worker('/assets/js/pdf-security-worker.js?v=1.0.1', { type: 'module', name: 'wordtopdf-pdf-security' });
+    const worker = new Worker('/assets/js/pdf-security-worker.js?v=20261205-v1012', { type: 'module', name: 'wordtopdf-pdf-security' });
     return file.arrayBuffer().then(buffer => new Promise((resolve, reject) => {
       let settled = false;
       const finish = (fn, value) => {

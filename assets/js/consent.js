@@ -38,9 +38,9 @@
     if (!banner) {
       banner = document.createElement('section'); banner.id = 'wtd-consent-banner'; banner.setAttribute('role', 'dialog'); banner.setAttribute('aria-label', 'Advertising choices');
       var title = document.createElement('strong'); title.textContent = 'Your advertising choices';
-      var copy = document.createElement('p'); copy.textContent = 'WordToPDF uses optional advertising and analytics to support and improve the free tools. Choose your preferences. Browser notifications are a separate choice and are never enabled by this button.';
+      var copy = document.createElement('p'); copy.textContent = 'WordToPDF uses optional analytics to improve the free tools. Advertising and browser push notifications are paused during the advertising review. Choose your preferences.';
       var actions = document.createElement('div'); actions.className = 'wtd-consent-actions';
-      actions.appendChild(button('Allow optional services', 'primary', function () { state.ads = 'yes'; state.analytics = 'yes'; save(); banner.hidden = true; notify(); }));
+      actions.appendChild(button('Allow optional analytics', 'primary', function () { state.ads = 'no'; state.analytics = 'yes'; save(); banner.hidden = true; notify(); }));
       actions.appendChild(button('Reject optional services', '', function () { state.ads = 'no'; state.analytics = 'no'; state.push = 'no'; save(); banner.hidden = true; notify(); }));
       actions.appendChild(button('Settings', '', function () { panel.hidden = false; }));
       banner.append(title, copy, actions); document.body.appendChild(banner);
@@ -49,21 +49,11 @@
     if (!panel) {
       panel = document.createElement('section'); panel.id = 'wtd-consent-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Manage advertising preferences');
       var title2 = document.createElement('strong'); title2.textContent = 'Manage advertising preferences';
-      var copy2 = document.createElement('p'); copy2.textContent = 'Advertising tags are blocked until you allow them. Browser push notifications require a separate action and browser permission.';
+      var copy2 = document.createElement('p'); copy2.textContent = 'Advertising and browser push notifications are currently paused. Analytics remains optional.';
       var actions2 = document.createElement('div'); actions2.className = 'wtd-consent-actions';
-      actions2.appendChild(button('Allow advertising', 'primary', function () { state.ads = 'yes'; save(); banner.hidden = true; panel.hidden = true; notify(); }));
       actions2.appendChild(button('Reject advertising', '', function () { state.ads = 'no'; state.push = 'no'; save(); banner.hidden = true; panel.hidden = true; notify(); }));
-      actions2.appendChild(button('Allow analytics', '', function () { state.analytics = 'yes'; save(); notify(); copy2.textContent = 'Analytics preference saved. Advertising and browser notifications remain separate choices.'; }));
+      actions2.appendChild(button('Allow analytics', '', function () { state.analytics = 'yes'; save(); notify(); copy2.textContent = 'Analytics preference saved. Advertising and browser push notifications are paused.'; }));
       actions2.appendChild(button('Reject analytics', '', function () { state.analytics = 'no'; save(); notify(); copy2.textContent = 'Analytics preference saved as rejected.'; }));
-      actions2.appendChild(button('Enable browser notifications', '', async function () {
-        if (!('Notification' in window)) { copy2.textContent = 'This browser does not support notifications.'; return; }
-        try {
-          var permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
-          state.push = permission === 'granted' ? 'yes' : 'no'; save();
-          copy2.textContent = permission === 'granted' ? 'Browser notifications are allowed. Advertising consent is still required before the provider tag can load.' : 'Browser notification permission was not granted. You can change it in browser site settings.';
-          notify();
-        } catch (error) { copy2.textContent = 'The browser could not request notification permission.'; }
-      }));
       actions2.appendChild(button('Disable notifications', '', function () { state.push = 'no'; save(); notify(); copy2.textContent = 'WordToPDF will stop requesting browser notifications and unsubscribe/unregister its matching push worker.'; }));
       actions2.appendChild(button('Close', '', function () { panel.hidden = true; }));
       panel.append(title2, copy2, actions2); document.body.appendChild(panel);

@@ -40,6 +40,7 @@
     QRCode: 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'
   };
   function loadLibrary(globalName) {
+    if (window.WordToPDFLibraries && lazyLibraryUrls[globalName]) return window.WordToPDFLibraries.load(globalName, lazyLibraryUrls[globalName]);
     if (window[globalName]) return Promise.resolve(window[globalName]);
     if (lazyLibraryPromises[globalName]) return lazyLibraryPromises[globalName];
     var src = lazyLibraryUrls[globalName];
@@ -159,7 +160,7 @@
   async function loadPdfJs(file) {
     var pdfjs = await loadLibrary('pdfjsLib');
     if (config.pdfWorkerUrl) pdfjs.GlobalWorkerOptions.workerSrc = config.pdfWorkerUrl;
-    return pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    return pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
   }
 
   async function loadPdfLib(file) {

@@ -6,7 +6,7 @@
  * Google Analytics is separate and is not controlled by this switch.
  */
 window.WordToPDFMonetizationConfig = {
-  enabled: true,
-  monetagPush: true,
+  enabled: false,
+  monetagPush: false,
   monetagInPagePush: false
 };

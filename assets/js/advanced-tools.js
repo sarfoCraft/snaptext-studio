@@ -35,6 +35,7 @@
   }
   const scripts = {};
   function loadScript(key, src, globalName) {
+    if (root.WordToPDFLibraries) return root.WordToPDFLibraries.load(globalName, src);
     if (root[globalName]) return Promise.resolve(root[globalName]);
     if (scripts[key]) return scripts[key];
     scripts[key] = new Promise((resolve, reject) => {

@@ -16,7 +16,7 @@ function getQpdfApi() {
       }
       api.configure({ wasmUrl: QPDF_WASM_URL });
       return api;
-    });
+    }).catch(error => { qpdfApiPromise = undefined; throw error; });
   }
   return qpdfApiPromise;
 }

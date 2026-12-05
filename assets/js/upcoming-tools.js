@@ -334,6 +334,7 @@
     return file;
   }
   function loadScript(name, url) {
+    if (window.WordToPDFLibraries) return window.WordToPDFLibraries.load(name, url);
     if (window[name]) return Promise.resolve(window[name]);
     if (libraries[name]) return libraries[name];
     libraries[name] = new Promise((resolve, reject) => {
