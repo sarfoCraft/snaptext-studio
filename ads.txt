@@ -1,6 +1,2 @@
-# WordToPDF ads.txt
-# Adsterra 300x250 placements are configured on the homepage, all 166 canonical tool pages, and five guide pages.
-# The exact authorized seller record has not been supplied from the Adsterra publisher dashboard.
-# Add the exact seller record from the dashboard before relying on ads.txt for seller authorization.
-# Do not guess or invent a publisher ID, seller ID, account type, or certification ID.
-# If Google AdSense is approved and installed later, add the exact Google-provided seller record too.
+google.com, pub-9682768266403432, DIRECT, f08c47fec0942fa0
+# Adsterra seller record is not supplied; add only the exact record from its publisher dashboard if re-enabled.
