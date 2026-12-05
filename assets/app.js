@@ -459,7 +459,7 @@ function navigateTo(route) {
 
       async function loadPdfJs(file) {
         const pdfjs = requireLibrary('PDF reader', window.pdfjsLib);
-        return pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+        return pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
       }
 
       async function loadPdfLib(file) {
