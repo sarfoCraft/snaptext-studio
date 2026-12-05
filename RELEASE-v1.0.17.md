@@ -1,0 +1,3 @@
+# WordToPDF v1.0.17 — 6 December 2026
+
+Content quality and transparency update based on v1.0.16. Retains 235 canonical URLs, 166 tool pages and 59 guides. Removes generic repeated wording, adds targeted workflow limitations, clarifies AI assistance and publisher attribution, and adds selected official documentation links. JavaScript, CSS, conversion controls, advertising settings, ads.txt, security headers and crawler permissions are unchanged. This release is source-validated, not a certification of live tool function or Google policy compliance. Human editorial review and live testing are required before monetization. No new tools or articles.

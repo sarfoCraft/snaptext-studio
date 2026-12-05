@@ -1,0 +1,3 @@
+# WordToPDF v1.0.19 — Advanced Keyword Expansion
+
+Base: exact v1.0.18-case-converter-cloudflare.zip. Six new browser-local converters, three existing feature enhancements, focused metadata and internal links. 172 tool pages, 59 guides and 241 canonical URLs. No original files removed. The six new tools and three enhanced workflows passed selected offline Chromium tests. Existing engines, advertising, consent, analytics and security configuration were not changed. Full live website and all existing tools have not been certified. Deploy to Cloudflare preview first; verify new links, converter outputs and policies before merging to production.
