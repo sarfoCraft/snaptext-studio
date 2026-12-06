@@ -56,7 +56,7 @@ if(slug==='remove-blank-pdf-pages'){
  $('runTool').addEventListener('click',async()=>{try{const chosen=[...$('blankCandidates').querySelectorAll('input:checked')].map(x=>Number(x.value));if(!chosen.length)throw Error('Select at least one suggested blank page.');const f=input.files[0],d=await loadPdfLibDoc(f);if(chosen.length>=d.getPageCount())throw Error('At least one page must remain.');chosen.sort((a,b)=>b-a).forEach(n=>d.removePage(n-1));dl(new Blob([await d.save()],{type:'application/pdf'}),baseName(f)+'-blank-pages-removed.pdf');say('Created a new PDF without the selected pages. This is not secure redaction or guaranteed forensic data erasure.');}catch(e){say(e.message||'Could not remove pages.');}});
 }
 
-if(slug==='add-blank-pages-to-pdf')btn.addEventListener('click',async()=>{try{const f=input.files[0],d=await loadPdfLibDoc(f),after=num('afterPage',0,d.getPageCount()),count=num('blankCount',1,20);if(!Number.isInteger(after)||!Number.isInteger(count))throw Error('Use whole numbers.');const pages=d.getPages(),ref=pages[Math.max(0,after-1)],size=ref?[ref.getWidth(),ref.getHeight()]:[612,792];for(let i=0;i<count;i++)d.insertPage(after+i,size);dl(new Blob([await d.save()],{type:'application/pdf'}),baseName(f)+'-blank-pages-added.pdf');say('Added '+count+' blank page(s) after page '+after+'.');}catch(e){say(e.message||'Could not add blank pages.');}});
+
 
 // Basic PDF reader.
 if(slug==='pdf-reader'){

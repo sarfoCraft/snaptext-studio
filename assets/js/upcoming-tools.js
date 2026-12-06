@@ -1137,24 +1137,40 @@
     download(new Blob([await doc.save()],{type:'application/pdf'}),file.name.replace(/\.pdf$/i,'')+'-bookmarks.pdf');
   }
   async function duplicatePages(file) {
-    checkFile(file,['pdf'],MAX_PDF);const lib=await getPdfLib(),source=await lib.PDFDocument.load(await file.arrayBuffer()),pages=source.getPages();
-    const selected=parsePageRanges($('duplicatePages').value,pages.length),after=Number($('insertAfter').value);
-    if(after<0||after>pages.length)throw new Error('Insert-after page must be between 0 and '+pages.length+'.');
-    const outputDoc=await lib.PDFDocument.create();
-    for(let i=0;i<pages.length;i++){
-      const [copy]=await outputDoc.copyPages(source,[i]);outputDoc.addPage(copy);
-      if(i+1===after){for(const index of selected){const [extra]=await outputDoc.copyPages(source,[index]);outputDoc.addPage(extra);}}
-    }
-    if(after===0){for(let j=selected.length-1;j>=0;j--){const [extra]=await outputDoc.copyPages(source,[selected[j]]);outputDoc.insertPage(0,extra);}}
-    if(after===pages.length&&after!==0){/* already inserted after final page */}
-    download(new Blob([await outputDoc.save()],{type:'application/pdf'}),file.name.replace(/\.pdf$/i,'')+'-duplicated.pdf');
+    checkFile(file,['pdf'],MAX_PDF);
+    const ranges=$('duplicatePages').value,after=Number($('insertAfter').value);
+    if (!Number.isInteger(after)||after<0||ranges.length>2000) throw Error('Check the insertion position and page range.');
+    const bytes=await file.arrayBuffer();
+    const result=await new Promise((resolve,reject)=>{
+      let worker,timer;const finish=(err,value)=>{clearTimeout(timer);worker?.terminate();err?reject(err):resolve(value);};
+      try{worker=new Worker('/assets/js/pdf-duplicate-worker-v162.js');timer=setTimeout(()=>finish(Error('PDF processing timed out. Try a smaller supported file.')),25000);
+      worker.onmessage=({data})=>{if(!data?.ok)return finish(Error(data?.error||'PDF duplication failed.'));if(!(data.bytes instanceof ArrayBuffer)||data.bytes.byteLength<8||data.bytes.byteLength>60*MB||new TextDecoder().decode(data.bytes.slice(0,5))!=='%PDF-')return finish(Error('Invalid PDF output.'));finish(null,data.bytes);};
+      worker.onerror=()=>finish(Error('Local PDF worker failed. Reload and try again.'));worker.onmessageerror=()=>finish(Error('Invalid worker response.'));worker.postMessage({bytes,ranges,after},[bytes]);}catch(e){finish(e);}
+    });
+    download(new Blob([result],{type:'application/pdf'}),file.name.replace(/\.pdf$/i,'')+'-duplicated.pdf');
+    setStatus('Created a static page copy. Check the page sequence and appearance before sharing. Interactive features are not preserved.','success');
   }
   async function inspectPdfPageSizes(file) {
-    checkFile(file,['pdf'],MAX_PDF);const lib=await getPdfLib(),doc=await lib.PDFDocument.load(await file.arrayBuffer()),rows=[['Page','Media width (pt)','Media height (pt)','Crop width (pt)','Crop height (pt)','Media size (mm)','Media size (in)']];
-    doc.getPages().forEach((p,i)=>{
-      const m=p.getMediaBox(),c=p.getCropBox(),mm=`${(m.width*25.4/72).toFixed(1)} × ${(m.height*25.4/72).toFixed(1)}`,inch=`${(m.width/72).toFixed(2)} × ${(m.height/72).toFixed(2)}`;
-      rows.push([i+1,m.width.toFixed(2),m.height.toFixed(2),c.width.toFixed(2),c.height.toFixed(2),mm,inch]);
+    checkFile(file,['pdf'],MAX_PDF);
+    const bytes=await file.arrayBuffer();
+    const pages=await new Promise((resolve,reject)=>{
+      const worker=new Worker('/assets/js/pdf-size-worker-v160.js');
+      let timer;
+      const finish=(err,result)=>{clearTimeout(timer);worker.terminate();err?reject(err):resolve(result);};
+      timer=setTimeout(()=>finish(new Error('PDF inspection timed out. Try a smaller supported file.')),20000);
+      worker.onmessage=event=>{const data=event.data;if(!data?.ok||!Array.isArray(data.pages)||!data.pages.length||data.pages.length>150)finish(new Error(data?.error||'Invalid page inspection result.'));else finish(null,data.pages);};
+      worker.onerror=()=>finish(new Error('The local PDF inspection worker could not load or process the file.'));
+      worker.onmessageerror=()=>finish(new Error('The local PDF inspection worker returned invalid data.'));
+      try{worker.postMessage(bytes,[bytes]);}catch(err){finish(err);}
     });
+    const rows=[['Page','Media width (pt)','Media height (pt)','Crop width (pt)','Crop height (pt)','Media size (mm)','Media size (in)','Crop size (mm)','Crop size (in)','UserUnit','Rotation (degrees)']];
+    const mm=(w,h)=>`${(w*25.4/72).toFixed(1)} × ${(h*25.4/72).toFixed(1)}`;
+    const inches=(w,h)=>`${(w/72).toFixed(2)} × ${(h/72).toFixed(2)}`;
+    for(const p of pages){
+      const {mediaWidth:w,mediaHeight:h,cropWidth:cw,cropHeight:ch}=p;
+      if(![w,h,cw,ch].every(x=>Number.isFinite(x)&&x>0)||!Number.isSafeInteger(p.page)||!Number.isFinite(p.userUnit)||!Number.isFinite(p.rotation))throw Error('Invalid page dimensions returned.');
+      rows.push([p.page,w.toFixed(2),h.toFixed(2),cw.toFixed(2),ch.toFixed(2),mm(w,h),inches(w,h),mm(cw,ch),inches(cw,ch),p.userUnit,p.rotation]);
+    }
     textDownload(csvToText(rows),file.name.replace(/\.pdf$/i,'')+'-page-sizes.csv','text/csv;charset=utf-8');
   }
 
@@ -1290,30 +1306,40 @@
     textDownload(lines.join('\n'),file.name.replace(/\.pdf$/i,'')+'-accessibility-report.txt');
   }
   async function extractPdfTables(file) {
-    const pdf=await openPdfJs(file,60),rows=[['Page','Row','Column 1','Column 2','Column 3','Column 4','Column 5','Column 6']];
+    const pdf=await openPdfJs(file,60),data=[];
+    let maxColumns=0,totalItems=0;
     try {
       for(let i=1;i<=pdf.numPages;i++){
-        const page=await pdf.getPage(i),content=await page.getTextContent(),items=content.items.filter(x=>x.str&&x.str.trim()).map(x=>({text:x.str.trim(),x:x.transform?.[4]||0,y:x.transform?.[5]||0}));
+        const page=await pdf.getPage(i),content=await page.getTextContent();
+        const items=content.items.filter(x=>x.str&&x.str.trim()).map(x=>({text:x.str.trim(),x:x.transform?.[4]||0,y:x.transform?.[5]||0,width:Math.max(0,Number(x.width)||0)}));
+        totalItems+=items.length;
+        if(totalItems>30000)throw Error('Too many text items. Extract a smaller page range first.');
         const lines=[];
-        items.sort((a,b)=>Math.abs(b.y-a.y)>2?b.y-a.y:a.x-b.x).forEach(item=>{
-          let line=lines.find(l=>Math.abs(l.y-item.y)<3);
-          if(!line){line={y:item.y,items:[]};lines.push(line);}
+        items.sort((a,b)=>b.y-a.y||a.x-b.x).forEach(item=>{
+          let line=lines[lines.length-1];
+          if(!line||Math.abs(line.y-item.y)>=3){line={y:item.y,items:[]};lines.push(line);}
           line.items.push(item);
         });
         lines.forEach((line,index)=>{
           line.items.sort((a,b)=>a.x-b.x);
-          const cells=[];let previous=null;
-          line.items.forEach(item=>{
-            if(previous&&item.x-previous.x>24) cells.push('');
-            cells.push(item.text);previous=item;
-          });
-          if(cells.length>1) rows.push([i,index+1,...cells.slice(0,6)]);
+          const cells=[];let right=null;
+          for(const item of line.items){
+            if(right===null||item.x-right>12)cells.push(item.text);
+            else cells[cells.length-1]+=' '+item.text;
+            right=Math.max(right===null?item.x:right,item.x+item.width);
+          }
+          if(cells.length>100)throw Error('A detected row has more than 100 cells. Extract a smaller table or review the source manually.');
+          if(cells.length>1){maxColumns=Math.max(maxColumns,cells.length);data.push([i,index+1,...cells]);}
         });
       }
     } finally { await pdf.destroy(); }
-    if(rows.length===1) throw new Error('No likely multi-column text rows were found. This tool detects text spacing, not scanned table borders.');
+    if(!data.length) throw new Error('No likely multi-column text rows were found. This tool detects text spacing, not scanned table borders.');
+    if(data.length*maxColumns>500000)throw Error('The detected table is too large. Extract fewer pages.');
+    const rows=[['Page','Row',...Array.from({length:maxColumns},(_,i)=>'Column '+(i+1))]];
+    for(const row of data){while(row.length<maxColumns+2)row.push('');rows.push(row);}
     textDownload(csvToText(rows),file.name.replace(/\.pdf$/i,'')+'-tables.csv','text/csv;charset=utf-8');
   }
+
   async function redactionAudit(file) {
     const pdf=await openPdfJs(file,80),lines=['PDF redaction review',''];
     let redactAnnotations=0,overlaps=0,selectable=0;

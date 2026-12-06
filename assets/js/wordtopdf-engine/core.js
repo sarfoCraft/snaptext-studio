@@ -525,6 +525,37 @@
         warnings: this.warnings.slice()
       };
     }
+    pageSizes() {
+      const resolve = value => {
+        const seen = new Set();
+        while (value instanceof PDFRef) {
+          if (seen.has(value.id) || seen.size >= 20) throw new EngineError('Invalid page dimension reference.', 'PDF_BOX_REFERENCE');
+          seen.add(value.id); value = this.getObject(value);
+        }
+        return value;
+      };
+      const box = (value, name) => {
+        const raw = resolve(value);
+        if (!Array.isArray(raw) || raw.length !== 4) throw new EngineError('Invalid '+name+' rectangle.', 'PDF_BOX_INVALID');
+        const a = raw.map(resolve);
+        if (!a.every(Number.isFinite)) throw new EngineError('Invalid '+name+' coordinates.', 'PDF_BOX_INVALID');
+        const width=Math.abs(a[2]-a[0]), height=Math.abs(a[3]-a[1]);
+        if (!Number.isFinite(width) || !Number.isFinite(height) || width<=0 || height<=0) throw new EngineError('Invalid '+name+' dimensions.', 'PDF_BOX_INVALID');
+        return {width,height};
+      };
+      return this.pages.map((page,i)=>{
+        const media=box(inheritedValue(this,page,'MediaBox'),'MediaBox');
+        const cropValue=inheritedValue(this,page,'CropBox');
+        const crop=cropValue===undefined?media:box(cropValue,'CropBox');
+        const unit=page.dict.has('UserUnit')?resolve(page.dict.get('UserUnit')):1;
+        const rawRotation=inheritedValue(this,page,'Rotate');
+        const rotation=rawRotation===undefined?0:resolve(rawRotation);
+        if (!Number.isFinite(unit)||unit<=0||unit>75000||!Number.isSafeInteger(rotation)||rotation%90!==0) throw new EngineError('Invalid page unit or rotation.', 'PDF_BOX_INVALID');
+        const dimensions=[media.width,media.height,crop.width,crop.height].map(x=>x*unit);
+        if(!dimensions.every(x=>Number.isFinite(x)&&x>0&&x<=1e10))throw new EngineError('Unsupported page dimensions.', 'PDF_BOX_INVALID');
+        return {page:i+1,mediaWidth:dimensions[0],mediaHeight:dimensions[1],cropWidth:dimensions[2],cropHeight:dimensions[3],userUnit:unit,rotation:((rotation%360)+360)%360};
+      });
+    }
     async extractText(options) {
       const opts = options || {};
       const budget = { total: 0, maxTotal: this.decodeBudget.maxTotal, maxStream: this.decodeBudget.maxStream };
@@ -1419,8 +1450,10 @@
     return writePdf(pruned, { Root: catalogRef, Info: firstInfo }, '1.7');
   }
 
-  async function selectPagesFromParsed(doc, pageNumbers) {
+  async function selectPagesFromParsed(doc, pageNumbers, preserveOrder = false, blankInsert = null) {
     const wanted = Array.from(new Set((pageNumbers || []).map(Number))).filter(n => Number.isInteger(n) && n >= 1 && n <= doc.pages.length).sort((a, b) => a - b);
+    const sequence = preserveOrder ? pageNumbers : wanted;
+    if (preserveOrder && (!Array.isArray(sequence) || sequence.length > 200 || sequence.some(n => !Number.isInteger(n) || n < 1 || n > doc.pages.length))) throw new EngineError('Invalid page sequence or more than 200 output pages.', 'PDF_PAGE_SEQUENCE');
     if (!wanted.length) throw new EngineError('Select at least one valid page number.', 'PDF_PAGE_SELECTION');
     const copied = remapObjects(doc, 1);
     const objects = copied.objects;
@@ -1430,6 +1463,7 @@
     // Otherwise the first new resource dictionary and the page tree collide.
     objects.set(newRootId, { id: newRootId, gen: 0, value: new PDFDict([['Type', new PDFName('Pages')], ['Kids', []], ['Count', 0]]) });
     const kids = [];
+    const pageRefs = new Map();
     for (const pageNumber of wanted) {
       const page = doc.pages[pageNumber - 1];
       const newPageRef = new PDFRef(copied.remap.get(page.ref.id), 0);
@@ -1446,7 +1480,26 @@
       // per retained page so unused shared resources from discarded pages are pruned.
       for (const key of ['Annots','AA','Metadata','PieceInfo','StructParents','PresSteps','B','AF']) pageObject.value.delete(key);
       await pruneSelectedPageResources(doc, page, pageObject, objects);
-      kids.push(newPageRef);
+      pageRefs.set(pageNumber, newPageRef);
+    }
+    const used = new Set();
+    for (const n of sequence) {
+      const ref = pageRefs.get(n);
+      if (!used.has(n)) { kids.push(ref); used.add(n); continue; }
+      const id = maxObjectId(objects) + 1;
+      objects.set(id, { id, gen: 0, value: clonePreservingRefs(objects.get(ref.id).value) });
+      kids.push(new PDFRef(id, 0));
+    }
+    if (blankInsert) {
+      const reference = objects.get(pageRefs.get(Math.max(1, blankInsert.after)).id).value;
+      const blankRefs = [];
+      for (let i = 0; i < blankInsert.count; i++) {
+        const id = maxObjectId(objects) + 1;
+        const dict = new PDFDict([['Type', new PDFName('Page')], ['Parent', newRootRef], ['Resources', new PDFDict([])]]);
+        for (const key of ['MediaBox', 'CropBox', 'Rotate', 'UserUnit']) if (reference.has(key)) dict.set(key, clonePreservingRefs(reference.get(key)));
+        objects.set(id, {id, gen: 0, value: dict}); blankRefs.push(new PDFRef(id, 0));
+      }
+      kids.splice(blankInsert.after, 0, ...blankRefs);
     }
     objects.set(newRootId, { id: newRootId, gen: 0, value: new PDFDict([['Type', new PDFName('Pages')], ['Kids', kids], ['Count', kids.length]]) });
     const sourceRoot = doc.trailer.get('Root');
@@ -1459,6 +1512,46 @@
   async function selectPages(input, pageNumbers, options) {
     const doc = await parse(input, options);
     return selectPagesFromParsed(doc, pageNumbers);
+  }
+
+  async function reorderPages(input, ranges, options) {
+    const doc = await parse(input, options), count = doc.pages.length;
+    if (typeof ranges !== 'string' || !ranges.trim() || ranges.length > 2000) throw new EngineError('Enter every page number once (up to 2,000 characters).', 'PDF_PAGE_RANGE');
+    const sequence = [], seen = new Set();
+    for (const part of ranges.split(',')) {
+      const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part.trim());
+      if (!match) throw new EngineError('Use page numbers or ranges such as 3, 1-2.', 'PDF_PAGE_RANGE');
+      const a = Number(match[1]), b = Number(match[2] || match[1]);
+      if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 1 || b < a || b > count) throw new EngineError('Page numbers must be between 1 and ' + count + '.', 'PDF_PAGE_RANGE');
+      for (let n = a; n <= b; n++) { if (seen.has(n)) throw new EngineError('Enter each page number only once.', 'PDF_PAGE_RANGE'); seen.add(n); sequence.push(n); }
+    }
+    if (sequence.length !== count) throw new EngineError('Enter every page exactly once. This PDF has ' + count + ' pages.', 'PDF_PAGE_RANGE');
+    return selectPagesFromParsed(doc, sequence, true);
+  }
+
+  async function insertBlankPages(input, after, count, options) {
+    const doc = await parse(input, options), total = doc.pages.length;
+    if (!Number.isInteger(after) || after < 0 || after > total) throw new EngineError('Insert-after page must be a whole number from 0 to ' + total + '.', 'PDF_PAGE_INSERT');
+    if (!Number.isInteger(count) || count < 1 || count > 20 || total + count > 200) throw new EngineError('Choose 1 to 20 blank pages, up to 200 total pages.', 'PDF_PAGE_INSERT');
+    return selectPagesFromParsed(doc, Array.from({length:total}, (_,i)=>i+1), true, {after,count});
+  }
+
+  async function duplicatePages(input, ranges, after, options) {
+    const doc = await parse(input, options);
+    const count = doc.pages.length;
+    if (!Number.isInteger(after) || after < 0 || after > count) throw new EngineError('Insert-after page must be a whole number from 0 to ' + count + '.', 'PDF_PAGE_INSERT');
+    if (typeof ranges !== 'string' || !ranges.trim() || ranges.length > 2000) throw new EngineError('Enter page numbers or ranges (up to 2,000 characters).', 'PDF_PAGE_RANGE');
+    const copies = [];
+    for (const part of ranges.split(',')) {
+      const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part.trim());
+      if (!match) throw new EngineError('Use page numbers or ranges such as 2, 4-5.', 'PDF_PAGE_RANGE');
+      const a = Number(match[1]), b = Number(match[2] || match[1]);
+      if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 1 || b < a || b > count) throw new EngineError('Page numbers must be between 1 and ' + count + '.', 'PDF_PAGE_RANGE');
+      if (count + copies.length + b - a + 1 > 200) throw new EngineError('The result would exceed the 200-page limit.', 'PDF_PAGE_SEQUENCE');
+      for (let n = a; n <= b; n++) copies.push(n);
+    }
+    const original = Array.from({length:count}, (_,i)=>i+1);
+    return selectPagesFromParsed(doc, [...original.slice(0, after), ...copies, ...original.slice(after)], true);
   }
 
   async function split(input, options) {
@@ -1562,6 +1655,9 @@
     createUnicodeTextPdf,
     merge,
     selectPages,
+    duplicatePages,
+    reorderPages,
+    insertBlankPages,
     split,
     removePages,
     rotatePages,
