@@ -1,9 +1,11 @@
 # WordToPDF
 
-WordToPDF is a browser-based collection of document and image utilities. The website includes PDF, Word, spreadsheet, presentation, OCR, image and text workflows. Each tool page documents its supported file types and limitations.
+WordToPDF is a browser-based collection of document, image and invoice utilities. The website includes PDF, Word, spreadsheet, presentation, OCR, image and text workflows. Each tool page documents its supported file types and limitations.
 
 ## Main directories
 - https://wordtopdf.fun/tools/ : Browse the current tool directory.
+- https://wordtopdf.fun/invoice-tools/ : Invoice and business document tools.
+- https://wordtopdf.fun/invoice-templates/ : Industry-specific editable templates and downloadable files.
 - https://wordtopdf.fun/articles/ : Read practical document and PDF guides.
 - https://wordtopdf.fun/about/ : About WordToPDF.
 - https://wordtopdf.fun/privacy-policy/ : Privacy and processing information.
@@ -31,7 +33,7 @@ WordToPDF is a browser-based collection of document and image utilities. The web
 - https://wordtopdf.fun/articles/browser-based-vs-desktop-pdf-tools/
 
 ## Important limitations
-Some preview workflows are limited or under testing and are marked noindex. Do not describe every tool as fully supported. PDF password encryption and PDF/A conversion remain under development. Several image, Office and PDF workflows have format-specific limitations stated on their individual pages.
+Some tools offer limited or preview workflows; consult each page for supported formats, output steps and limitations. The Word-to-PDF workflow uses browser printing. PDF protection uses a third-party WebAssembly dependency; PDF/A output is not independently certified by the tool. Invoice tax rates are user-entered; recurring invoice planning does not automate sending or charging. Downloadable invoice templates are available in PDF, DOCX and XLSX formats.
 
 ## Processing and privacy
 Many first-party workflows process files in the browser. Some tools load third-party libraries or browser translation models. Optional advertising and analytics use separate consent controls. Consult the Privacy Policy and the individual tool page for details.
