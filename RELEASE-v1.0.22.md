@@ -1,0 +1,32 @@
+# WordToPDF v1.0.22 — IndexNow production notifications
+
+Date: 2026-12-06. Base: supplied `wordtopdf-v1.0.21-bing-verification-cloudflare.zip` (Bing verification tag present; internal VERSION incorrectly remained 1.0.19). The VERSION marker is corrected to 1.0.22. No existing HTML, conversion engines, sitemap, robots, ad, analytics or security configuration changed.
+
+## Deploy and activate
+
+1. Back up the existing repository. Upload the full ZIP contents to the GitHub repository root, including the hidden `.github/workflows/indexnow.yml` directory. Preserve the existing Cloudflare Pages Git integration, branch and static root/output settings. The GitHub default branch must be the Cloudflare production branch. Verify Pages deployment reports Success, and that the public domain is attached to that Pages project. Preview deployments must not be used.
+2. At Cloudflare, create a least-privilege API token restricted to the relevant account, with **Account / Cloudflare Pages / Read**. Do not share this token in a chat, commit it to a repository, or put it in a website file.
+3. In GitHub repository Settings > Secrets and variables > Actions, create repository secret `CF_API_TOKEN`. Under Variables, create `CF_ACCOUNT_ID` (32-character account ID) and `CF_PAGES_PROJECT` (Pages project name, not the domain unless it is genuinely the project name). Do not set `INDEXNOW_ENABLED` yet.
+4. Verify `https://wordtopdf.fun/e0e178010199f69827372b0fe70d7e6e.txt` returns HTTP 200 and the single key value `e0e178010199f69827372b0fe70d7e6e`. The verification key is intentionally public; the API token is private. Verify `https://wordtopdf.fun/sitemap.xml` is public and matches the committed XML.
+5. Open GitHub Actions > IndexNow production notifications > Run workflow, on the default branch. Choose `dry-run`. This mode is offline, checks the sitemap, HTML canonicals and key file, prints the URL delta and does not call any external API. With no previous snapshot, all current URLs are listed as added for informational purposes only.
+6. After confirming the production deployment and reviewing the dry run, run the workflow with `bootstrap` once. It checks the Cloudflare production deployment's exact commit and successful deploy stage, production domain, live sitemap and key, then stores a baseline without submitting any pre-existing URLs. This follows Bing guidance to notify changes from the time IndexNow is adopted. No URL changes are expected from this automation-only release.
+7. Set GitHub Actions variable `INDEXNOW_ENABLED` to `true` to enable the scheduled run every two hours (23 minutes past even UTC hours). You can also manually run `submit` after a successful production deployment. If the deployment is still in progress, the workflow fails closed and makes no submission. Run again after deployment success, or allow the scheduled workflow to retry. No new URLs are submitted when the state is unchanged.
+8. For the next real page change, check Actions logs for verified added/updated/deleted URLs and an actual IndexNow HTTP 200 or 202 response. Check Bing Webmaster Tools > IndexNow to review receipt. A 202 indicates pending key verification; investigate if acceptance is not subsequently confirmed. Neither response guarantees crawling, indexing, rankings or Google Search Console sitemap success.
+
+## Design and operations
+
+- Static page snapshot stores each canonical URL, SHA-256 of its HTML, and sitemap lastmod. New, modified and removed canonical URLs are compared with the last notified snapshot. Asset-only changes do not automatically mark all pages as modified; update affected page HTML or truthful lastmod when the change materially affects pages. The implementation assumes this project's directory-style canonical URLs and date-only lastmod values.
+- Public added/updated URLs must return HTTP 200 HTML, matching canonical and no detected robots noindex/none directive. A deleted canonical must show 404/410, permanent redirect, noindex or a different canonical; removal from the sitemap alone is not treated as sufficient. Requests do not follow redirects. Production deployment ID is checked again immediately before the POST. A deployment race after the last check remains theoretically possible. Cloudflare transforms or differing publish roots can cause checks to fail; investigate rather than bypassing checks.
+- Uses official IndexNow endpoint, a root key file, a single deduplicated batch of at most 10,000 URLs. No preview URLs, query strings or off-domain URLs. Responses 400/403/422/5xx fail without advancing state. HTTP 429 writes a cooldown respecting Retry-After with a two-hour minimum. Network failures leave state unchanged; an accepted request with lost response may be repeated. No guarantee of exactly-once delivery.
+- GitHub Actions cache stores only public URLs/hashes/commit and cooldown metadata. No credentials. This is an evictable cache, not a permanent database; missing state causes submit to fail rather than automatically resubmitting the entire site. Restore a known good state if available, or review changes since the last receipt before manually bootstrapping a new baseline. Cache-save failure after a successful API response can result in duplicate notification; inspect logs. GitHub scheduling may be delayed or disabled for inactive public repositories. For critical guaranteed durable state, migrate to a dedicated persistent store.
+- Only trusted default-branch workflow execution is allowed; repository content access is read-only. Protect the default branch and restrict who can modify workflows. Disable automatic runs by setting `INDEXNOW_ENABLED` to `false` or deleting it. No account-side changes were performed during package creation.
+- Offline commands (Python 3.10+): `python3 scripts/indexnow.py --mode dry-run --state /tmp/wordtopdf-indexnow-state.json` and `python3 -m unittest discover -s scripts -p test_indexnow.py`. The tests use mock HTTP, not real IndexNow submissions.
+
+## Official documentation
+
+- https://www.indexnow.org/documentation
+- https://www.bing.com/indexnow/getstarted
+- https://developers.cloudflare.com/api/resources/pages/subresources/projects/methods/get/
+- https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+- https://support.google.com/webmasters/answer/7451001
+- https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap
