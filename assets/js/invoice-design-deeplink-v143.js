@@ -1,0 +1,1 @@
+(()=>{'use strict';const key=new URLSearchParams(location.search).get('design');if(!key)return;const button=[...document.querySelectorAll('.wtd-design-card[data-theme]')].find(b=>b.dataset.theme===key);if(button)button.click();})();

@@ -3,20 +3,27 @@
   'use strict';
   if (!root || !root.document) return;
   let nextId = 1;
-  function run(action, file, options) {
-    if (!root.Worker) return Promise.reject(new Error('This browser does not support module workers.'));
-    if (!root.crypto || !root.crypto.getRandomValues || !root.isSecureContext) {
-      return Promise.reject(new Error('PDF encryption requires a secure HTTPS page and Web Crypto support.'));
-    }
-    if (!file || !file.size) return Promise.reject(new Error('Choose a non-empty PDF file first.'));
-    if (file.size > 50 * 1024 * 1024) return Promise.reject(new Error('Choose a PDF smaller than 50 MB.'));
+  const maxBytes = 50 * 1024 * 1024;
+  const timeoutMs = 120000;
+  async function run(action, file, options) {
+    if (!['encrypt','decrypt','repair'].includes(action)) throw new Error('Unknown PDF security operation.');
+    if (!root.Worker) throw new Error('This browser does not support module workers.');
+    if (!root.crypto || !root.crypto.getRandomValues || !root.isSecureContext) throw new Error('PDF security tools require a secure HTTPS page and Web Crypto support.');
+    if (!file || !file.size || typeof file.arrayBuffer !== 'function') throw new Error('Choose a non-empty PDF file first.');
+    if (file.size > maxBytes) throw new Error('Choose a PDF no larger than 50 MB.');
+    // Read before allocating a worker so a failed read cannot leak a worker.
+    const buffer = await file.arrayBuffer();
+    if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength || buffer.byteLength > maxBytes) throw new Error('The selected PDF could not be read within the 50 MB limit.');
     const requestId = nextId++;
-    const worker = new Worker('/assets/js/pdf-security-worker.js?v=20261205-v1012', { type: 'module', name: 'wordtopdf-pdf-security' });
-    return file.arrayBuffer().then(buffer => new Promise((resolve, reject) => {
+    const worker = new root.Worker('/assets/js/pdf-security-worker.js?v=20261206-v1052', { type: 'module', name: 'wordtopdf-pdf-security' });
+    return new Promise((resolve, reject) => {
       let settled = false;
+      let timer;
       const finish = (fn, value) => {
         if (settled) return;
         settled = true;
+        clearTimeout(timer);
+        worker.onmessage = worker.onerror = worker.onmessageerror = null;
         worker.terminate();
         fn(value);
       };
@@ -24,18 +31,28 @@
         const message = event.data || {};
         if (message.requestId !== requestId) return;
         if (!message.ok) return finish(reject, new Error(message.error || 'PDF processing failed.'));
+        const bytes = message.buffer instanceof ArrayBuffer ? new Uint8Array(message.buffer) : null;
+        if (message.action !== action || !bytes || bytes.length < 5 ||
+            String.fromCharCode(...bytes.subarray(0,5)) !== '%PDF-' ||
+            !Number.isSafeInteger(message.pageCount) || message.pageCount < 1 ||
+            message.encrypted !== (action === 'encrypt')) {
+          return finish(reject, new Error('The PDF security engine returned an invalid or unexpected result. No file was downloaded.'));
+        }
         const blob = new Blob([message.buffer], { type: 'application/pdf' });
-        finish(resolve, {
-          blob,
-          pageCount: message.pageCount,
-          encrypted: message.encrypted,
-          warnings: message.warnings || []
-        });
+        finish(resolve, { blob, pageCount: message.pageCount, encrypted: message.encrypted,
+          warnings: Array.isArray(message.warnings) ? message.warnings.filter(x => typeof x === 'string').slice(0,12) : [] });
       };
-      worker.onerror = event => finish(reject, new Error(event.message || 'The PDF security worker failed to load. Check your connection and try again.'));
+      worker.onerror = () => finish(reject, new Error('The PDF security worker failed to load or run. Check your connection and try again.'));
       worker.onmessageerror = () => finish(reject, new Error('The browser could not read the PDF worker response.'));
-      worker.postMessage(Object.assign({ requestId, action, buffer }, options || {}), [buffer]);
-    }));
+      timer = setTimeout(() => finish(reject, new Error('PDF processing timed out. Try a smaller file or check your connection.')), timeoutMs);
+      try {
+        const payload = { requestId, action, buffer };
+        // Only forward parameters relevant to this operation.
+        if (action === 'encrypt') Object.assign(payload, { userPassword: options?.userPassword, ownerPassword: options?.ownerPassword, permissions: options?.permissions });
+        if (action === 'decrypt') payload.password = options?.password;
+        worker.postMessage(payload, [buffer]);
+      } catch (_) { finish(reject, new Error('The browser could not start PDF processing.')); }
+    });
   }
   root.WordToPDFPdfSecurity = Object.freeze({ run });
 })(typeof window !== 'undefined' ? window : null);

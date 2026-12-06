@@ -330,19 +330,22 @@
     const blocks=[];
     for(const p of paras){const texts=nodes(p,W_NS,'t').map(t=>t.textContent);const text=texts.join('');if(!text.trim())continue;const style=nodes(p,W_NS,'pStyle')[0]?.getAttributeNS(W_NS,'val')||nodes(p,W_NS,'pStyle')[0]?.getAttribute('w:val')||'';const pageBreak=nodes(p,W_NS,'br').some(b=>(b.getAttributeNS(W_NS,'type')||b.getAttribute('w:type'))==='page');blocks.push({text,style,pageBreak});}
     if(!blocks.length)throw new Error('No readable text found.');
-    const JSZipCtor=JSZip, out=new JSZipCtor(), pages=[];let canvas=doc.createElement('canvas');canvas.width=1240;canvas.height=1754;let ctx=canvas.getContext('2d');
-    const margin=100, maxWidth=canvas.width-margin*2;let y=130,pageNo=1;
-    function newPage(){pages.push(canvas);canvas=doc.createElement('canvas');canvas.width=1240;canvas.height=1754;ctx=canvas.getContext('2d');y=130;}
-    function wrap(text,font){ctx.font=font;const words=text.split(/\s+/);const lines=[];let line='';for(const word of words){const test=line?line+' '+word:word;if(ctx.measureText(test).width>maxWidth&&line){lines.push(line);line=word;}else line=test;}if(line)lines.push(line);return lines;}
-    for(const block of blocks){if(block.pageBreak&&y>130)newPage();const heading=/title|heading1/i.test(block.style),sub=/heading2|heading3/i.test(block.style),font=heading?'bold 34px Arial':sub?'bold 27px Arial':'20px Arial',lineHeight=heading?46:sub?38:31,lines=wrap(block.text,font);if(y+lines.length*lineHeight+35>canvas.height-margin)newPage();ctx.fillStyle='#111827';ctx.font=font;ctx.textBaseline='top';for(const line of lines){ctx.fillText(line,margin,y,maxWidth);y+=lineHeight;}y+=heading?26:16;}
-    pages.push(canvas);if(pages.length>30)throw new Error('This text preview is limited to 30 output pages.');
+    const out=new JSZip(), pages=[];
+    let canvas,ctx,y;
+    const margin=100, maxWidth=1040, pageHeight=1754;
+    function startPage(){canvas=doc.createElement('canvas');canvas.width=1240;canvas.height=pageHeight;ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);y=130;}
+    function newPage(){if(pages.length>=29)throw new Error('This text preview is limited to 30 output pages.');pages.push(canvas);startPage();}
+    function wrap(text,font){ctx.font=font;const lines=[];let line='';for(const word of text.split(/\s+/)){let next=line?line+' '+word:word;if(ctx.measureText(next).width<=maxWidth){line=next;continue;}if(line){lines.push(line);line='';}for(const char of word){if(line&&ctx.measureText(line+char).width>maxWidth){lines.push(line);line='';}line+=char;}}if(line)lines.push(line);return lines;}
+    startPage();
+    for(const block of blocks){if(block.pageBreak&&y>130)newPage();const heading=/title|heading1/i.test(block.style),sub=/heading2|heading3/i.test(block.style),font=heading?'bold 34px Arial':sub?'bold 27px Arial':'20px Arial',lineHeight=heading?46:sub?38:31,lines=wrap(block.text,font);for(const line of lines){if(y+lineHeight>pageHeight-margin)newPage();ctx.fillStyle='#111827';ctx.font=font;ctx.textBaseline='top';ctx.fillText(line,margin,y);y+=lineHeight;}y+=heading?26:16;}
+    pages.push(canvas);
     for(let i=0;i<pages.length;i++){say('Creating JPG page '+(i+1)+' of '+pages.length+'…');const b=await new Promise((res,rej)=>pages[i].toBlob(v=>v?res(v):rej(new Error('Could not create JPG page.')),'image/jpeg',.9));out.file('page-'+String(i+1).padStart(3,'0')+'.jpg',b);pages[i].width=pages[i].height=1;}
     const blob=await out.generateAsync({type:'blob',compression:'DEFLATE'});download(blob,fileStem(file)+'-jpg-pages.zip');
     say('Created '+pages.length+' JPG page(s). This is a text-only layout: embedded pictures, exact fonts, columns, headers, footers and complex tables are not preserved.');
   }
 
   async function extractJpegObjects() {
-    const file=checkFile($('advancedFile').files[0],['pdf'],30*MB), Engine=await loadScript('wtd-engine','/assets/js/wordtopdf-engine/core.js?v=20261130-v024','WordToPDFEngine');
+    const file=checkFile($('advancedFile').files[0],['pdf'],30*MB), Engine=await loadScript('wtd-engine','/assets/js/wordtopdf-engine/core.js?v=20261206-v1052','WordToPDFEngine');
     const JSZip=await getZip(), parsed=await Engine.parse(await file.arrayBuffer()), archive=new JSZip(), seen=new Set();let count=0,total=0;
     function resolveObject(value){return value&&typeof value.id==='number'?parsed.getObject(value):value;}
     function getDict(value){value=resolveObject(value);return value&&typeof value.get==='function'?value:null;}
@@ -364,9 +367,10 @@
   }
 
   function resolvePath(base, target) {
-    const parts=base.split('/');parts.pop();for(const part of target.split('/')){if(!part||part==='.')continue;if(part==='..')parts.pop();else parts.push(part);}return parts.join('/');
+    if(!target||/^[a-z][a-z0-9+.-]*:/i.test(target)||target.startsWith('//'))return '';const parts=target.startsWith('/')?[]:base.split('/').slice(0,-1);for(const part of target.split('/')){if(!part||part==='.')continue;if(part==='..'){if(!parts.length)return '';parts.pop();}else parts.push(part);}return parts.join('/');
   }
   async function powerpointToPdf() {
+    $('advancedOutput').replaceChildren();$('advancedOutput').hidden=true;$('advancedPrint').hidden=true;
     const file=checkFile($('advancedFile').files[0],['pptx'],25*MB), JSZip=await getZip(), zip=await JSZip.loadAsync(file);
     const pres=xmlDoc(await zip.file('ppt/presentation.xml').async('string'));
     const rels=xmlDoc(await zip.file('ppt/_rels/presentation.xml.rels').async('string'));

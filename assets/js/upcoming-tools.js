@@ -22,8 +22,6 @@
   const libraries = Object.create(null);
   let busy = false;
   let pickedImage = null;
-  let pickedImageName = 'image';
-  let pickedImageUrl = null;
 
   const fileTools = new Set([
     'pdf-booklet-maker','n-up-pdf-maker','pdf-header-and-footer','pdf-page-background-changer',
@@ -219,7 +217,7 @@
       addCheck('Use transparent background', 'transparentBg', true);
     } else if (slug === 'gif-frame-extractor' || slug === 'gif-to-pdf') {
       addFile('Choose an animated GIF', 'upFile', '.gif,image/gif');
-      addNumber('Maximum frames to process', 'maxFrames', 100, 1, 300, 1);
+      addNumber('Maximum frames to process', 'maxFrames', 100, 1, 100, 1);
     } else if (slug === 'epub-to-pdf') {
       addFile('Choose an EPUB book', 'upFile', '.epub,application/epub+zip');
       addSelect('Page size', 'pageSize', [['a4','A4'],['letter','US Letter']], 'a4');
@@ -298,16 +296,18 @@
         const rect = preview.getBoundingClientRect();
         const x = Math.min(preview.width - 1, Math.max(0, Math.floor((event.clientX - rect.left) * preview.width / rect.width)));
         const y = Math.min(preview.height - 1, Math.max(0, Math.floor((event.clientY - rect.top) * preview.height / rect.height)));
-        const pixel = preview.getContext('2d').getImageData(x, y, 1, 1).data;
+        if(!pickedImage)return;
+        const sx=Math.min(pickedImage.width-1,Math.floor((event.clientX-rect.left)*pickedImage.width/rect.width)),sy=Math.min(pickedImage.height-1,Math.floor((event.clientY-rect.top)*pickedImage.height/rect.height));
+        const pixel = pickedImage.getContext('2d').getImageData(Math.max(0,sx),Math.max(0,sy),1,1).data;
         const rgb = `rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`;
         $('pickedColor').value = rgbToHex(pixel[0], pixel[1], pixel[2]);
         $('pickedRgb').value = `${pixel[0]}, ${pixel[1]}, ${pixel[2]}`;
         $('pickedHsl').value = rgbToHsl(pixel[0], pixel[1], pixel[2]);
-        setStatus(`Picked ${$('pickedColor').value} at pixel ${x}, ${y}.`, 'success');
+        setStatus(`Picked ${$('pickedColor').value} at pixel ${sx}, ${sy}.`, 'success');
       });
     }
     if (slug === 'html-minifier') {
-      const tip = element('p', { class: 'file-hint' }, 'This conservative minifier removes comments and collapses whitespace between adjacent tags to one space. It does not rewrite text-node spacing, rename variables or minify JavaScript/CSS.');
+      const tip = element('p', { class: 'file-hint' }, 'This conservative minifier removes ordinary HTML comments and preserves whitespace, quoted attributes and raw text. It does not rename variables or minify JavaScript/CSS.');
       root.append(tip);
     }
     if (slug === 'csv-to-pdf') {
@@ -318,6 +318,7 @@
     root.append(hint);
     runButton.disabled = !hasRequiredInput();
     root.querySelectorAll('textarea,input,select').forEach(node => node.addEventListener('input', updateRunState));
+    if(slug==='image-color-picker')$('upFile').addEventListener('change',()=>{if(pickedImage)cleanCanvas(pickedImage);pickedImage=null;$('pickerCanvas').hidden=true;for(const id of ['pickedColor','pickedRgb','pickedHsl'])$(id).value='';setStatus('Load the selected image to pick a colour.');});
   }
 
   function updateRunState() {
@@ -376,8 +377,12 @@
     return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]));
   }
   function csvEscape(value) {
-    const s = String(value ?? '');
-    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    let s = String(value ?? '');
+    // Untrusted textual cells may be interpreted as spreadsheet formulas.
+    // Keep actual finite numeric values numeric; quote dangerous strings.
+    const unsafe = typeof value !== 'number' && /^[\s\u0000-\u001f\u007f\ufeff]*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(s);
+    if (unsafe) s = "'" + s;
+    return unsafe || /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function parseCSV(text) {
     const rows = []; let row = [], cell = '', quoted = false;
@@ -457,6 +462,39 @@
     const bytes = await doc.save();
     download(new Blob([bytes], { type: 'application/pdf' }), filename);
   }
+  // First-party raster export: no CDN, no parsing untrusted PDF input.
+  // White backing is intentional for transparent pixels; the pages are not selectable text.
+  async function localRasterPdf(items, filename) {
+    if (!items.length || items.length > 300) throw new Error('Invalid PDF page count.');
+    const enc = new TextEncoder(), parts = [], offsets = [0]; let length = 0, pixels = 0;
+    const add = b => { if (typeof b === 'string') b = enc.encode(b); parts.push(b); length += b.length; };
+    function obj(n, body, stream) {
+      offsets[n] = length; add(n + ' 0 obj\n' + body);
+      if (stream) { add('\nstream\n'); add(stream); add('\nendstream'); }
+      add('\nendobj\n');
+    }
+    add('%PDF-1.4\n');
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Count ' + items.length + ' /Kids [' + items.map((_,i)=>(3+3*i)+' 0 R').join(' ') + '] >>');
+    for (let i=0;i<items.length;i++) {
+      const item=items[i], canvas=item.canvas, w=canvas.width,h=canvas.height;
+      const W=Number(item.width),H=Number(item.height);
+      if (!Number.isFinite(W)||!Number.isFinite(H)||W<=0||H<=0||W>14400||H>14400||!w||!h||w*h>20000000||(pixels+=w*h)>60000000) throw new Error('Raster PDF exceeds the supported page or pixel limit.');
+      const ctx=canvas.getContext('2d');ctx.save();ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.restore();
+      const bytes=new Uint8Array(await (await canvasBlob(canvas,'image/jpeg',.96)).arrayBuffer());
+      if(bytes[0]!==255||bytes[1]!==216)throw new Error('JPEG encoding failed.');
+      const n=3+3*i;
+      obj(n,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W.toFixed(3)} ${H.toFixed(3)}] /Resources << /XObject << /Im ${n+1} 0 R >> >> /Contents ${n+2} 0 R >>`);
+      obj(n+1,`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>`,bytes);
+      const content=enc.encode(`q ${W.toFixed(3)} 0 0 ${H.toFixed(3)} 0 0 cm /Im Do Q\n`);
+      obj(n+2,`<< /Length ${content.length} >>`,content);
+      cleanCanvas(canvas);
+    }
+    const xref=length;add('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');
+    for(let i=1;i<offsets.length;i++)add(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
+    add('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+    download(new Blob(parts,{type:'application/pdf'}),filename);
+  }
   function canvasBlob(canvas, type, quality) {
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The browser could not encode this image.')), type || 'image/png', quality));
   }
@@ -532,22 +570,24 @@
       if (line || !lines.length) lines.push(line);
       return lines;
     }
-    function pushPage() { pages.push(canvas); }
+    function pushPage() { if(pages.length>=25)throw new Error('Text would create more than 25 pages. Split it into smaller documents.'); pages.push(canvas); }
     newPage();
     for (const block of textToBlocks(text, mode)) {
-      if (block.type === 'gap') { y += 14; continue; }
+      if (block.type === 'gap') { if(y+14+margin>height){pushPage();newPage();} y += 14; continue; }
       const heading = /^h[1-6]$/.test(block.type);
       const fontSize = heading ? Math.max(22, 34 - Number(block.type[1]) * 2) : Number($('fontSize')?.value || 12) * 2;
       const font = (heading ? 'bold ' : '') + fontSize + 'px Arial';
       const lines = wrapLine(block.text, font);
-      if (y + lines.length * lineHeight + margin > height) { pushPage(); newPage(); }
-      ctx.font = font; ctx.fillStyle = '#111827';
-      for (const line of lines) { ctx.fillText(line, margin, y, maxWidth); y += lineHeight; }
+      for (const line of lines) {
+        if (y + lineHeight + margin > height) { pushPage(); newPage(); }
+        ctx.font = font; ctx.fillStyle = '#111827';
+        ctx.fillText(line, margin, y, maxWidth); y += lineHeight;
+      }
       y += heading ? 16 : 8;
     }
     pushPage();
     const canvases = pages.map(c => ({ canvas: c, width: paper[0], height: paper[1] }));
-    await canvasesToPdf(canvases, safeName(title || 'document') + '.pdf');
+    await localRasterPdf(canvases, safeName(title || 'document') + '.pdf');
   }
   async function getImage(file) {
     checkFile(file, null, MAX_IMAGE);
@@ -568,9 +608,27 @@
     canvas.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0);
     return { canvas, img };
   }
+  function uniqueArchiveNames(files) {
+    const used = new Set();
+    return files.map((item, i) => {
+      let original = String(item.name || 'file-' + (i+1)).normalize('NFC')
+        .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, '_').trim().replace(/^\.+|[. ]+$/g, '');
+      if (!original || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(original)) original = 'file-' + (i+1) + (original ? '-' + original : '');
+      const dot = original.lastIndexOf('.'), ext = dot > 0 ? Array.from(original.slice(dot)).slice(0,32).join('') : '';
+      const stem = dot > 0 ? original.slice(0,dot) : original;
+      let name, n=1;
+      do {
+        const suffix = n===1 ? '' : ' ('+n+')';
+        name = Array.from(stem).slice(0,Math.max(1,180-Array.from(ext+suffix).length)).join('') + suffix + ext;
+        n++;
+      } while (used.has(name.toLowerCase()));
+      used.add(name.toLowerCase());
+      return {...item,name};
+    });
+  }
   async function zipDownload(files, filename) {
     const Zip = await getZip(), zip = new Zip();
-    for (const item of files) zip.file(item.name, item.data);
+    for (const item of uniqueArchiveNames(files)) zip.file(item.name, item.data);
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
     download(blob, filename);
   }
@@ -795,19 +853,21 @@
 
   async function extractGifFrames(file, maxFrames) {
     checkFile(file,['gif'],MAX_IMAGE);
+    if (!Number.isInteger(maxFrames)||maxFrames<1||maxFrames>100)throw new Error('Choose between 1 and 100 frames.');
     const buffer = await file.arrayBuffer();
     if ('ImageDecoder' in window) {
       const decoder = new ImageDecoder({ data: buffer, type: 'image/gif' });
-      await decoder.tracks.ready;
-      const count = Math.min(decoder.tracks.selectedTrack.frameCount, maxFrames || 100);
-      if (!count) throw new Error('No GIF frames were found.');
       const frames=[];
       try {
+        await decoder.tracks.ready;
+        const count = Math.min(decoder.tracks.selectedTrack.frameCount, maxFrames);
+        if (!count) throw new Error('No GIF frames were found.');
+        let pixels=0;
         for (let i=0;i<count;i++) {
           setStatus('Decoding GIF frame ' + (i+1) + ' of ' + count + '…');
           const result=await decoder.decode({frameIndex:i});
-          const frame=result.image, canvas=document.createElement('canvas'); canvas.width=frame.displayWidth; canvas.height=frame.displayHeight;
-          canvas.getContext('2d').drawImage(frame,0,0); frame.close();
+          const frame=result.image, canvas=document.createElement('canvas');
+          try { if(frame.displayWidth*frame.displayHeight>20000000||(pixels+=frame.displayWidth*frame.displayHeight)>50000000)throw new Error('GIF exceeds the frame pixel limit.');canvas.width=frame.displayWidth;canvas.height=frame.displayHeight;canvas.getContext('2d').drawImage(frame,0,0); } finally { frame.close(); }
           const blob=await canvasBlob(canvas,'image/png'); frames.push({canvas:{width:canvas.width,height:canvas.height},blob}); canvas.width=canvas.height=1;
         }
       } finally { decoder.close(); }
@@ -874,14 +934,15 @@
         pages.push({canvas,width:paper[0],height:paper[1]});
       }
     }
-    await canvasesToPdf(pages,safeName(file.name)+'.pdf');
+    await localRasterPdf(pages,safeName(file.name)+'.pdf');
   }
   async function pdfToTextFormat(file, format) {
     const pdf=await openPdfJs(file,100);
     try {
       const pages=await extractPdfPagesText(pdf,true), title=safeName(file.name);
+      if (!pages.some(p=>p.text.trim())) throw new Error('No selectable text was found. Scanned pages need OCR before text export.');
+      for (const page of pages) if (!page.text.trim()) page.text='[No selectable text on this page; OCR required.]';
       const joined=pages.map(p=>`Page ${p.page}\n${p.text}`).join('\n\n');
-      if (!joined.trim()) throw new Error('No selectable text was found. Scanned pages need OCR before text export.');
       if (format==='html') {
         const body=pages.map(p=>`<section><h2>Page ${p.page}</h2><pre>${escHtml(p.text)}</pre></section>`).join('\n');
         const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escHtml(file.name)+' | PDF text export</title><style>body{font:16px/1.65 system-ui,sans-serif;max-width:900px;margin:40px auto;padding:0 20px;color:#172033}section{border-bottom:1px solid #ddd;padding:18px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}</style></head><body><h1>'+escHtml(file.name)+'</h1>'+body+'</body></html>';
@@ -1104,10 +1165,10 @@
       if(!attachments||!Object.keys(attachments).length) throw new Error('No embedded file attachments were found in this PDF.');
       const files=[];
       Object.entries(attachments).forEach(([key,item],i)=>{
-        let name=(item.filename||item.name||('attachment-'+(i+1))).replace(/[\\/:*?"<>|]+/g,'_').replace(/^\.+/,'').slice(0,180);
-        if(!name) name='attachment-'+(i+1);
+        const name=item.filename||item.name||('attachment-'+(i+1));
         files.push({name,data:new Uint8Array(item.content)});
       });
+      if (files.reduce((total,item)=>total+item.data.byteLength,0)>50*MB) throw new Error('Embedded attachments exceed the 50 MB export limit.');
       await zipDownload(files,safeName(file.name)+'-attachments.zip');
       setStatus('Extracted '+files.length+' attachment(s). Review each file before opening it.','success');
     } finally { await pdf.destroy(); }
@@ -1138,19 +1199,16 @@
     if(rows.length===1) throw new Error('No web links were found in the PDF annotations.');
     textDownload(csvToText(rows),file.name.replace(/\.pdf$/i,'')+'-links.csv','text/csv;charset=utf-8');
   }
-  function isLocalNetworkHost(host) {
-    const value=String(host||'').toLowerCase().replace(/^\[|\]$/g,'').replace(/\.$/,'');
-    if(value==='localhost'||value.endsWith('.localhost')||value.endsWith('.local')||value.endsWith('.internal')||value.endsWith('.lan')||value.endsWith('.home.arpa')) return true;
-    if(value.includes(':')) {
-      if(value==='::'||value==='::1'||/^::ffff:/i.test(value)||/^f[cd]/i.test(value)||/^fe[89ab]/i.test(value)) return true;
-      const mapped=/^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
-      if(mapped) return isLocalNetworkHost(mapped[1]);
-      return false;
-    }
-    const octets=value.split('.').map(Number);
-    if(octets.length!==4||octets.some((n,i)=>!/^\d+$/.test(value.split('.')[i])||n<0||n>255)) return false;
-    const [a,b]=octets;
-    return a===0||a===10||a===127||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127)||a>=224;
+  function classifyPdfLink(value) {
+    let parsed;
+    try { parsed = new URL(value); } catch (_) { return 'Invalid absolute URL'; }
+    if (!['http:', 'https:'].includes(parsed.protocol)) return 'Unsupported URL scheme';
+    if (parsed.username || parsed.password) return 'Warning: embedded credentials';
+    const h=parsed.hostname.toLowerCase().replace(/\.$/,'');
+    if (h.startsWith('[') || /^\d+(?:\.\d+){3}$/.test(h)) return 'Warning: IP address; network destination not verified';
+    if (!h.includes('.') || /(?:^|\.)(?:localhost|local|internal|lan|home\.arpa)$/.test(h)) return 'Warning: local or private-style hostname';
+    if (parsed.protocol==='http:') return 'Warning: unencrypted HTTP; reachability not tested';
+    return 'HTTPS URL syntax valid; reachability not tested';
   }
   async function checkPdfLinks(file) {
     const pdf=await openPdfJs(file,100),found=[];
@@ -1159,29 +1217,16 @@
         const page=await pdf.getPage(i),annotations=await page.getAnnotations({intent:'display'});
         annotations.filter(a=>a.subtype==='Link').forEach(a=>{
           const url=a.url||a.unsafeUrl||a.action?.url;
-          if(url&&/^https?:\/\//i.test(url)) found.push({page:i,url});
+          if(typeof url==='string' && url) found.push({page:i,url});
         });
       }
     } finally { await pdf.destroy(); }
     const unique=Array.from(new Map(found.map(x=>[x.url,x])).values()).slice(0,Number($('maxLinks').value));
-    if(!unique.length) throw new Error('No HTTP or HTTPS links were found to check.');
-    const rows=[['Page','URL','Check result','HTTP status']];
-    for(let i=0;i<unique.length;i++){
-      const item=unique[i];setStatus('Checking link '+(i+1)+' of '+unique.length+'…');
-      let parsed;
-      try { parsed=new URL(item.url); } catch(err) { rows.push([item.page,item.url,'Skipped: invalid URL','']);continue; }
-      if(!['http:','https:'].includes(parsed.protocol)){rows.push([item.page,item.url,'Skipped: unsupported URL scheme','']);continue;}
-      if(isLocalNetworkHost(parsed.hostname)){rows.push([item.page,item.url,'Skipped: local or private network address','']);continue;}
-      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
-      try {
-        const response=await fetch(parsed.href,{method:'HEAD',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'manual',signal:controller.signal,cache:'no-store'});
-        rows.push([item.page,item.url,response.type==='opaqueredirect'?'Redirect (destination not followed)':response.ok?'Reachable':'HTTP response',response.status||'']);
-      } catch(err) {
-        rows.push([item.page,item.url,'Could not verify from this browser (CORS, network or timeout)','']);
-      } finally { clearTimeout(timer); }
-    }
+    if(!unique.length) throw new Error('No external URL annotations were found to review.');
+    const rows=[['Page','URL','Local syntax review','Network status']];
+    for(const item of unique) rows.push([item.page,item.url,classifyPdfLink(item.url),'Not requested']);
     textDownload(csvToText(rows),file.name.replace(/\.pdf$/i,'')+'-link-check.csv','text/csv;charset=utf-8');
-    setStatus('Checked '+unique.length+' link(s). Browser restrictions can prevent verification even when a link works.','success');
+    setStatus('Checked '+unique.length+' URL(s) locally. No destination was contacted; reachability is not verified.','success');
   }
   async function inspectFormFields(file) {
     const pdf=await openPdfJs(file,100),rows=[['Field name','Field type','Value','Read-only','Required']];
@@ -1432,17 +1477,16 @@
     download(blob,safeName(file.name)+'.png');
   }
   async function svgToPdf(file) {
-    const canvas=await svgToCanvas(file,1800),lib=await getPdfLib(),doc=await lib.PDFDocument.create(),png=await canvasBlob(canvas,'image/png'),img=await doc.embedPng(new Uint8Array(await png.arrayBuffer()));
-    const page=doc.addPage([canvas.width*.5,canvas.height*.5]);page.drawImage(img,{x:0,y:0,width:canvas.width*.5,height:canvas.height*.5});
-    download(new Blob([await doc.save()],{type:'application/pdf'}),safeName(file.name)+'.pdf');
+    const canvas=await svgToCanvas(file,1800);
+    await localRasterPdf([{canvas,width:canvas.width*.5,height:canvas.height*.5}],safeName(file.name)+'.pdf');
     setStatus('Created a PDF with a rasterized SVG image. SVG vectors are not retained as editable PDF paths.','success');
   }
   async function gifFrames(file, toPdf) {
     const frames=await extractGifFrames(file,Number($('maxFrames').value));
     if(toPdf){
-      const lib=await getPdfLib(),doc=await lib.PDFDocument.create();
-      for(const frame of frames){const png=new Uint8Array(await frame.blob.arrayBuffer()),image=await doc.embedPng(png),page=doc.addPage([frame.canvas.width,frame.canvas.height]);page.drawImage(image,{x:0,y:0,width:frame.canvas.width,height:frame.canvas.height});}
-      download(new Blob([await doc.save()],{type:'application/pdf'}),safeName(file.name)+'-frames.pdf');
+      const items=[];
+      for(const frame of frames){const bitmap=await createImageBitmap(frame.blob);try{const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext('2d').drawImage(bitmap,0,0);items.push({canvas,width:canvas.width,height:canvas.height});}finally{bitmap.close();}}
+      await localRasterPdf(items,safeName(file.name)+'-frames.pdf');
     } else {
       await zipDownload(frames.map((frame,i)=>({name:'frame-'+String(i+1).padStart(3,'0')+'.png',data:frame.blob})),safeName(file.name)+'-frames.zip');
     }
@@ -1475,8 +1519,10 @@
     const mime=$('outputFormat').value;download(await canvasBlob(canvas,mime,.92), 'image-collage.'+(mime==='image/jpeg'?'jpg':'png'));
   }
   async function loadPickerImage(file) {
+    if(pickedImage)cleanCanvas(pickedImage);pickedImage=null;$('pickerCanvas').hidden=true;
     const {canvas}=await imageToCanvas(file);
-    const picker=$('pickerCanvas'),maxW=900,scale=Math.min(1,maxW/canvas.width);
+    const picker=$('pickerCanvas'),maxW=900,scale=Math.min(1,maxW/canvas.width,900/canvas.height);
+    pickedImage=canvas;
     picker.width=Math.max(1,Math.round(canvas.width*scale));picker.height=Math.max(1,Math.round(canvas.height*scale));
     picker.getContext('2d').drawImage(canvas,0,0,picker.width,picker.height);picker.hidden=false;
     setStatus('Click any point in the image to read its HEX, RGB and HSL colour values.','success');
@@ -1500,7 +1546,7 @@
     const swatches=element('div',{class:'upcoming-swatches'});
     rows.forEach(x=>{const sw=element('div',{class:'upcoming-swatch'});const chip=element('span',{class:'upcoming-swatch-chip'});chip.style.background=x.hex;sw.append(chip,element('strong',{},x.hex),element('small',{},`RGB ${x.rgb}`));swatches.append(sw);});
     resultPanel.append(swatches);
-    textDownload(rows.map(x=>[x.hex,x.rgb,x.count].join(',')).join('\n'),'image-palette.csv','text/csv;charset=utf-8');
+    textDownload(rows.map(x=>[x.hex,x.rgb,x.count].map(csvEscape).join(',')).join('\n'),'image-palette.csv','text/csv;charset=utf-8');
   }
   async function upscaleImage(file) {
     const {img}=await imageToCanvas(file),factor=Number($('scaleFactor').value),w=img.naturalWidth*factor,h=img.naturalHeight*factor;
@@ -1513,34 +1559,29 @@
 
   async function docxMetadataRemove(file) {
     checkFile(file,['docx'],MAX_PDF);
-    const Zip=await getZip(),zip=await Zip.loadAsync(file),core=zip.file('docProps/core.xml'),app=zip.file('docProps/app.xml');
-    if(core){
-      const xml=await core.async('string'),doc=new DOMParser().parseFromString(xml,'application/xml');
-      if(doc.querySelector('parsererror'))throw new Error('The DOCX core properties file is not valid XML.');
-      const fields=['title','subject','creator','keywords','description','lastModifiedBy','revision','created','modified','category','contentStatus','identifier','language','version'];
-      fields.forEach(name=>Array.from(doc.getElementsByTagNameNS('*',name)).forEach(node=>{node.textContent='';}));
-      zip.file('docProps/core.xml',new XMLSerializer().serializeToString(doc));
+    const Zip=await getZip(),zip=await Zip.loadAsync(file);
+    if(Object.keys(zip.files).length>2500)throw new Error('Document has too many archive entries.');
+    async function parsePart(path,required=false){
+      const part=zip.file(path);if(!part){if(required)throw new Error('Required DOCX package part is missing: '+path);return null;}
+      if(part._data?.uncompressedSize>20*MB)throw new Error('DOCX XML exceeds the browser processing limit.');
+      const text=await part.async('string');if(text.length>20*MB)throw new Error('DOCX XML exceeds the browser processing limit.');
+      const xml=new DOMParser().parseFromString(text,'application/xml');if(xml.querySelector('parsererror'))throw new Error('Invalid DOCX package XML: '+path);return xml;
     }
-    if(app){
-      const xml=await app.async('string'),doc=new DOMParser().parseFromString(xml,'application/xml');
-      if(doc.querySelector('parsererror'))throw new Error('The DOCX application properties file is not valid XML.');
-      ['Application','AppVersion','Company','Manager','Template','HyperlinkBase','TotalTime','Pages','Words','Characters'].forEach(name=>Array.from(doc.getElementsByTagNameNS('*',name)).forEach(node=>{node.textContent='';}));
-      zip.file('docProps/app.xml',new XMLSerializer().serializeToString(doc));
-    }
-    if(zip.file('docProps/custom.xml')) zip.remove('docProps/custom.xml');
-    const rels=zip.file('_rels/.rels');
-    if(rels){
-      const xml=await rels.async('string'),doc=new DOMParser().parseFromString(xml,'application/xml');
-      Array.from(doc.getElementsByTagNameNS('*','Relationship')).forEach(rel=>{if(/custom-properties/i.test(rel.getAttribute('Type')||''))rel.remove();});
-      zip.file('_rels/.rels',new XMLSerializer().serializeToString(doc));
-    }
-    const types=zip.file('[Content_Types].xml');
-    if(types){
-      const xml=await types.async('string'),doc=new DOMParser().parseFromString(xml,'application/xml');
-      Array.from(doc.getElementsByTagNameNS('*','Override')).forEach(node=>{if(node.getAttribute('PartName')==='/docProps/custom.xml')node.remove();});
-      zip.file('[Content_Types].xml',new XMLSerializer().serializeToString(doc));
-    }
-    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});
+    const main=await parsePart('word/document.xml',true),rels=await parsePart('_rels/.rels',true),types=await parsePart('[Content_Types].xml',true);
+    const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    if(main.documentElement.namespaceURI!==ns||main.documentElement.localName!=='document'||!main.getElementsByTagNameNS(ns,'body').length)throw new Error('Invalid DOCX main document.');
+    if(!Array.from(types.getElementsByTagNameNS('*','Override')).some(e=>e.getAttribute('PartName')==='/word/document.xml'&&e.getAttribute('ContentType')==='application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'))throw new Error('Not a standard DOCX content type.');
+    const core=await parsePart('docProps/core.xml'),app=await parsePart('docProps/app.xml');
+    function removeFields(xml,fields){for(const name of fields)Array.from(xml.getElementsByTagNameNS('*',name)).forEach(node=>node.remove());}
+    const serializer=new XMLSerializer();
+    if(core){removeFields(core,['title','subject','creator','keywords','description','lastModifiedBy','revision','created','modified','category','contentStatus','identifier','language','version','lastPrinted']);zip.file('docProps/core.xml',serializer.serializeToString(core));}
+    if(app){removeFields(app,['Application','AppVersion','Company','Manager','Template','HyperlinkBase','TotalTime','Pages','Words','Characters','CharactersWithSpaces','Lines','Paragraphs']);zip.file('docProps/app.xml',serializer.serializeToString(app));}
+    if(zip.file('docProps/custom.xml'))zip.remove('docProps/custom.xml');
+    Array.from(rels.getElementsByTagNameNS('*','Relationship')).forEach(rel=>{if(/custom-properties$/i.test(rel.getAttribute('Type')||'')&&['docProps/custom.xml','/docProps/custom.xml'].includes(rel.getAttribute('Target')))rel.remove();});
+    zip.file('_rels/.rels',serializer.serializeToString(rels));
+    Array.from(types.getElementsByTagNameNS('*','Override')).forEach(node=>{if(node.getAttribute('PartName')==='/docProps/custom.xml')node.remove();});
+    zip.file('[Content_Types].xml',serializer.serializeToString(types));
+    const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'});
     download(blob,safeName(file.name)+'-metadata-cleaned.docx');
     setStatus('Removed selected package-level DOCX properties. Comments, tracked changes, embedded media metadata and personal information inside document content may remain.','success');
   }
@@ -1583,14 +1624,34 @@
     setStatus('Converted supported DOCX headings, paragraphs, lists and tables to Markdown. Complex layout, images, fields and tracked changes are not reproduced.','success');
   }
   function minifyHtml(source, preserveConditional) {
-    let text=String(source||''),blocks=[];
-    text=text.replace(/<(pre|textarea|script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,match=>{const token='__WTD_RAW_BLOCK_'+blocks.length+'__';blocks.push(match);return token;});
-    text=text.replace(/<!--[\s\S]*?-->/g,comment=>preserveConditional&&/^<!--\s*\[if/i.test(comment)?comment:'');
-    // Keep one separator between adjacent tags so inline text does not run together.
-    // Avoid global whitespace collapsing because repeated spaces can be meaningful in text nodes.
-    text=text.replace(/>\s+</g,'> <').replace(/^\s+|\s+$/g,'');
-    blocks.forEach((block,i)=>{text=text.replace('__WTD_RAW_BLOCK_'+i+'__',block);});
-    return text;
+    // Tokenize tags with quoted attributes and preserve entire raw-text blocks.
+    // Never substitute placeholder strings that may already occur in user source.
+    const text=String(source||'');let out='',i=0;
+    const raw=new Set(['pre','textarea','script','style','title','xmp','iframe','noembed','noframes','plaintext','noscript','svg','math','template']);
+    while(i<text.length){
+      if(text.startsWith('<!--',i)){
+        const end=text.indexOf('-->',i+4);if(end<0){out+=text.slice(i);break;}
+        const comment=text.slice(i,end+3);
+        if(preserveConditional&&/^(?:<!--\s*\[if|<!--\s*<!\[endif)/i.test(comment))out+=comment;
+        i=end+3;continue;
+      }
+      if(text[i]==='<'&&/[a-zA-Z!/?]/.test(text[i+1]||'')){
+        let j=i+1,quote='';for(;j<text.length;j++){const c=text[j];if(quote){if(c===quote)quote='';}else if(c==='"'||c==="'")quote=c;else if(c==='>')break;}
+        if(j===text.length){out+=text.slice(i);break;}
+        const tag=text.slice(i,j+1),name=/^<([a-z][a-z0-9:-]*)\b/i.exec(tag)?.[1]?.toLowerCase();
+        if(name&&raw.has(name)){
+          if(name==='plaintext'){out+=text.slice(i);break;}
+          const close=new RegExp('</'+name+'\\s*>','ig');close.lastIndex=j+1;const match=close.exec(text);
+          if(!match){out+=text.slice(i);break;}
+          let end=close.lastIndex;if(['svg','math','template','noscript'].includes(name)){while(close.exec(text))end=close.lastIndex;}out+=text.slice(i,end);i=end;continue;
+        }
+        out+=tag;i=j+1;continue;
+      }
+      const next=text.indexOf('<',i+1),end=next<0?text.length:next,chunk=text.slice(i,end);
+      // Keep all text-node whitespace, including CSS white-space:pre contexts.
+      out+=chunk;i=end;
+    }
+    return out;
   }
 
   async function runTool() {
@@ -1662,6 +1723,7 @@
     setStatus('Processing in your browser…');
     if(resultPanel)resultPanel.hidden=true;
     try {
+      if([...root.querySelectorAll('input[type=number]')].some(n=>!n.value.trim()||!n.checkValidity()))throw new Error('Check the numeric settings and enter values within the displayed limits.');
       await runTool();
       if(slug!=='image-color-picker'&&!status.textContent.toLowerCase().includes('complete')&&!status.textContent.toLowerCase().includes('created')&&!status.textContent.toLowerCase().includes('checked')&&!status.textContent.toLowerCase().includes('converted')&&!status.textContent.toLowerCase().includes('picked')&&!status.textContent.toLowerCase().includes('minified')) setStatus('Done. Open the downloaded file and check the result before sharing.','success');
     } catch (error) {

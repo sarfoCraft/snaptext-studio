@@ -23,9 +23,9 @@
   function update() {
     run.disabled = !valid() || run.dataset.busy === 'true';
   }
-  [fileInput, user, userConfirm, owner, ownerConfirm,
-    $('protectAllowPrint'), $('protectAllowCopy'), $('protectAllowModify'), $('protectAllowAnnotate')]
-    .filter(Boolean).forEach(node => node.addEventListener('input', update));
+  const controls = [fileInput, user, userConfirm, owner, ownerConfirm,
+    $('protectAllowPrint'), $('protectAllowCopy'), $('protectAllowModify'), $('protectAllowAnnotate')].filter(Boolean);
+  controls.forEach(node => node.addEventListener('input', update));
   fileInput.addEventListener('change', () => {
     const file = fileInput.files && fileInput.files[0];
     if (file && file.size > 50 * 1024 * 1024) say('This tool supports PDF files up to 50 MB.', 'error');
@@ -41,6 +41,8 @@
     }
     run.dataset.busy = 'true';
     run.disabled = true;
+    const previousDisabled = controls.map(node => node.disabled);
+    controls.forEach(node => { node.disabled = true; });
     say('Loading the PDF encryption engine. The file stays in this browser…');
     try {
       if (!window.WordToPDFPdfSecurity) throw new Error('The PDF security worker is not available. Refresh this page and try again.');
@@ -69,6 +71,7 @@
     } catch (error) {
       say(error && error.message ? error.message : 'The PDF could not be protected. Try another supported PDF.', 'error');
     } finally {
+      controls.forEach((node, i) => { node.disabled = previousDisabled[i]; });
       run.dataset.busy = 'false';
       update();
     }

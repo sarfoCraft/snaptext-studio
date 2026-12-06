@@ -58,7 +58,7 @@ self.addEventListener('message', async event => {
       if (!password) throw new Error('Enter the existing PDF password.');
       result = await api.decrypt(input, password);
       verification = await api.inspect(result.bytes);
-      if (verification.encrypted) throw new Error('The output still appears to be encrypted.');
+      if (verification.encrypted || verification.needsPassword || !verification.pageCount) throw new Error('The decrypted PDF did not pass the readability check.');
       checkResult = await api.check(result.bytes);
     } else if (action === 'repair') {
       result = await api.optimize(input, {

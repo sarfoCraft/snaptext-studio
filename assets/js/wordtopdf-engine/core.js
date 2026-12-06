@@ -489,6 +489,7 @@
       if (!(dict instanceof PDFDict)) throw new EngineError('A page-tree node is not a dictionary.', 'PDF_PAGE_TREE_INVALID');
       const type = dictGetName(dict, 'Type');
       if (type === 'Page') {
+        if (this.pages.length >= (this.options.maxPages || 20000)) throw new EngineError('The PDF contains too many pages for this engine build.', 'PDF_PAGE_LIMIT');
         this.pages.push({ ref, dict, ancestors: ancestors.slice() });
       } else if (type === 'Pages' || dict.has('Kids')) {
         const kids = dict.get('Kids');
@@ -531,16 +532,13 @@
       const output = [];
       for (let i = 0; i < maxPages; i++) {
         const page = this.pages[i];
-        const contents = page.dict.get('Contents');
-        const refs = contents instanceof PDFRef ? [contents] : Array.isArray(contents) ? contents : [];
-        let pageText = '';
-        for (const ref of refs) {
-          if (!(ref instanceof PDFRef)) continue;
-          const stream = this.getObject(ref);
-          if (!(stream instanceof PDFStream)) continue;
-          const bytes = await decodeStream(stream, budget);
-          pageText += extractTextOperators(latin1(bytes));
+        const parts = [];
+        for (const stream of resolvePageStreams(this, page)) {
+          parts.push(latin1(await decodeStream(stream, budget)));
         }
+        // Contents arrays form one logical content sequence, including BT/ET
+        // and operands that may span stream boundaries.
+        const pageText = extractTextOperators(parts.join('\n'));
         output.push({ page: i + 1, text: pageText.replace(/[ \t]+\n/g, '\n').trim() });
       }
       return output;
@@ -1046,17 +1044,29 @@
     if (guard >= 2000000) throw new EngineError('A page content stream exceeds the resource-analysis token limit.', 'PDF_PAGE_CONTENT_LIMIT');
     return usage;
   }
+  // /Contents may be a single stream, a direct array of stream references,
+  // or an indirect reference to such an array. Never silently drop malformed
+  // entries: resource pruning depends on seeing all content operators.
+  function resolvePageStreams(doc, page) {
+    const raw = page.dict.get('Contents');
+    if (raw == null) return [];
+    const value = raw instanceof PDFRef ? doc.getObject(raw) : raw;
+    if (value instanceof PDFStream) return [value];
+    if (!Array.isArray(value)) throw new EngineError('A PDF page has an invalid Contents entry.', 'PDF_PAGE_CONTENTS_INVALID');
+    return value.map(ref => {
+      if (!(ref instanceof PDFRef)) throw new EngineError('A PDF page Contents array contains an invalid stream reference.', 'PDF_PAGE_CONTENTS_INVALID');
+      const stream = doc.getObject(ref);
+      if (!(stream instanceof PDFStream)) throw new EngineError('A PDF page Contents array contains a non-stream object.', 'PDF_PAGE_CONTENTS_INVALID');
+      return stream;
+    });
+  }
   async function pruneSelectedPageResources(doc, page, pageObject, objects) {
-    const contentsValue = page.dict.get('Contents');
-    const refs = contentsValue instanceof PDFRef ? [contentsValue] : Array.isArray(contentsValue) ? contentsValue : [];
-    let contentText = '';
+    const parts = [];
     const budget = { total: 0, maxTotal: doc.decodeBudget.maxTotal, maxStream: doc.decodeBudget.maxStream };
-    for (const ref of refs) {
-      if (!(ref instanceof PDFRef)) continue;
-      const streamObject = doc.getObject(ref);
-      if (!(streamObject instanceof PDFStream)) continue;
-      contentText += latin1(await decodeStream(streamObject, budget)) + '\n';
+    for (const stream of resolvePageStreams(doc, page)) {
+      parts.push(latin1(await decodeStream(stream, budget)));
     }
+    const contentText = parts.join('\n');
     const usage = collectContentResourceUsage(contentText);
     if (!usage) throw new EngineError('This page uses inline images whose resource references cannot yet be safely pruned. The page selection was stopped to avoid retaining hidden page resources.', 'PDF_PAGE_RESOURCE_ANALYSIS_UNSUPPORTED');
     let resourceValue = pageObject.value.get('Resources');
@@ -1416,6 +1426,9 @@
     const objects = copied.objects;
     const newRootId = maxObjectId(objects) + 1;
     const newRootRef = new PDFRef(newRootId, 0);
+    // Reserve the page-tree object before resource pruning allocates IDs.
+    // Otherwise the first new resource dictionary and the page tree collide.
+    objects.set(newRootId, { id: newRootId, gen: 0, value: new PDFDict([['Type', new PDFName('Pages')], ['Kids', []], ['Count', 0]]) });
     const kids = [];
     for (const pageNumber of wanted) {
       const page = doc.pages[pageNumber - 1];
