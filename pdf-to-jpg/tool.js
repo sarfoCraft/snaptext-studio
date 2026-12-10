@@ -5,8 +5,18 @@
   let busy = false;
   const lazy = Object.create(null);
   function loadGlobal(name, src) {
+    if (window.WordToPDFLibraries) return window.WordToPDFLibraries.load(name, src);
     if (window[name]) return Promise.resolve(window[name]);
     if (lazy[name]) return lazy[name];
+    if (name === 'pdfjsLib') {
+      lazy[name] = import(src).then(lib => {
+        if (!lib || typeof lib.getDocument !== 'function') throw Error('PDF.js did not initialize.');
+        lib.GlobalWorkerOptions.workerSrc = src.replace(/pdf\.mjs(?:\?.*)?$/, 'pdf.worker.mjs');
+        window.pdfjsLib = lib;
+        return lib;
+      }).catch(error => { delete lazy[name]; throw error; });
+      return lazy[name];
+    }
     lazy[name] = new Promise((resolve, reject) => {
       const script = document.createElement('script'); script.src = src; script.async = true;
       script.crossOrigin = 'anonymous'; script.referrerPolicy = 'no-referrer';
@@ -43,9 +53,9 @@
     try {
       const stem=file.name.replace(/\.pdf$/i,'').replace(/[^\p{L}\p{N}._-]/gu,'_').slice(0,100)||'document';
       const bytes=await file.arrayBuffer();
-      const pdfjs = await loadGlobal('pdfjsLib','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+      const pdfjs = await loadGlobal('pdfjsLib','https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs');
       const JSZip = await loadGlobal('JSZip','/assets/vendor/jszip.min.js?v=20261129-v022speed1');
-      pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs';
       const task=pdfjs.getDocument({data:new Uint8Array(bytes),isEvalSupported:false});
       let pdf;const zip=new JSZip();let total=0;
       try {pdf=await task.promise;if(pdf.numPages>100)throw Error('This version supports up to 100 pages per conversion.');

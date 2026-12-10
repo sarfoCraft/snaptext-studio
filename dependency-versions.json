@@ -1,0 +1,132 @@
+{
+  "release": "1.2.2",
+  "reviewedAt": "2026-12-10",
+  "scope": "Direct browser runtime libraries and bundled vendor assets referenced by the site source. Transitive package dependencies, browser built-ins, and third-party OCR language data are not a complete machine-generated SBOM.",
+  "dependencies": {
+    "pdfjs-dist": {
+      "version": "6.5.438",
+      "delivery": "CDN ESM module + matching worker",
+      "module": "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs",
+      "worker": "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs",
+      "license": "Apache-2.0",
+      "licenseSource": "https://www.npmjs.com/package/pdfjs-dist"
+    },
+    "mammoth": {
+      "version": "1.13.1",
+      "delivery": "CDN browser UMD bundle",
+      "browserBundle": "https://cdn.jsdelivr.net/npm/mammoth@1.13.1/mammoth.browser.min.js",
+      "license": "BSD-2-Clause",
+      "externalFileAccess": false,
+      "licenseSource": "https://www.npmjs.com/package/mammoth"
+    },
+    "pdf-lib": {
+      "version": "1.17.1",
+      "delivery": "CDN browser UMD bundle",
+      "browserBundle": "https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js",
+      "license": "MIT",
+      "licenseSource": "https://www.npmjs.com/package/pdf-lib"
+    },
+    "tesseract.js": {
+      "version": "5.1.1",
+      "delivery": "CDN browser bundle with worker/core and language data",
+      "browserBundle": "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js",
+      "license": "Apache-2.0",
+      "licenseSource": "https://www.npmjs.com/package/tesseract.js"
+    },
+    "docx": {
+      "version": "8.5.0",
+      "delivery": "CDN browser UMD bundle",
+      "browserBundle": "https://unpkg.com/docx@8.5.0/build/index.umd.js",
+      "license": "MIT",
+      "licenseSource": "https://www.npmjs.com/package/docx"
+    },
+    "cropperjs": {
+      "version": "1.6.2",
+      "delivery": "cdnjs browser JS + CSS",
+      "script": "https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js",
+      "stylesheet": "https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css",
+      "license": "MIT",
+      "licenseSource": "https://github.com/fengyuanchen/cropperjs"
+    },
+    "heic2any": {
+      "version": "0.0.4",
+      "delivery": "CDN browser bundle",
+      "browserBundle": "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js",
+      "license": "MIT",
+      "licenseSource": "https://www.npmjs.com/package/heic2any"
+    },
+    "utif": {
+      "version": "3.1.0",
+      "delivery": "CDN browser bundle",
+      "browserBundle": "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js",
+      "license": "MIT",
+      "licenseSource": "https://www.npmjs.com/package/utif"
+    },
+    "html2canvas": {
+      "version": "1.4.1",
+      "delivery": "cdnjs browser bundle",
+      "browserBundle": "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
+      "license": "MIT",
+      "licenseSource": "https://github.com/niklasvh/html2canvas"
+    },
+    "@arshad-shah/qpdf-wasm": {
+      "version": "0.1.0",
+      "delivery": "esm.sh module + jsDelivr WebAssembly asset",
+      "module": "https://esm.sh/@arshad-shah/qpdf-wasm@0.1.0?bundle&target=es2022",
+      "wasm": "https://cdn.jsdelivr.net/npm/@arshad-shah/qpdf-wasm@0.1.0/dist/qpdf.wasm",
+      "license": "MIT wrapper; qpdf, zlib and libjpeg-turbo have separate upstream notices",
+      "licenseSource": "https://www.npmjs.com/package/%40arshad-shah/qpdf-wasm"
+    },
+    "@cantoo/pdf-lib": {
+      "version": "2.11.1",
+      "delivery": "esm.sh bundled ESM module",
+      "module": "https://esm.sh/@cantoo/pdf-lib@2.11.1?bundle&target=es2022",
+      "license": "MIT",
+      "licenseSource": "https://www.npmjs.com/package/%40cantoo/pdf-lib"
+    },
+    "JSZip": {
+      "version": "3.10.1",
+      "delivery": "bundled local vendor file",
+      "file": "assets/vendor/jszip.min.js",
+      "license": "MIT OR GPL-3.0-or-later (MIT option selected for this project)",
+      "licenseFile": "assets/vendor/JSZip-LICENSE.md"
+    },
+    "PptxGenJS": {
+      "version": "4.0.0",
+      "delivery": "bundled local vendor file",
+      "file": "assets/vendor/pptxgen.bundle.js",
+      "license": "MIT",
+      "licenseFile": "assets/vendor/pptxgenjs-LICENSE.txt"
+    },
+    "QRCode for JavaScript": {
+      "version": "2009 source with local v1.4.1 adaptation",
+      "delivery": "bundled local vendor file",
+      "file": "assets/vendor/invoice-qr-arase-2009-v141.js",
+      "license": "MIT; qrcode-terminal adaptation notice also included",
+      "licenseFile": "assets/vendor/invoice-qr-LICENSE.txt"
+    }
+  },
+  "fonts": {
+    "Google Fonts": {
+      "families": [
+        "DM Sans",
+        "Manrope",
+        "Noto Naskh Arabic",
+        "Noto Nastaliq Urdu"
+      ],
+      "delivery": "Google Fonts CSS; font files served from fonts.gstatic.com",
+      "license": "Each family is distributed under its own open font license; verify the family-specific license before self-hosting or redistributing."
+    },
+    "DejaVu Sans": {
+      "file": "assets/fonts/DejaVuSans.ttf",
+      "license": "Bitstream Vera Font Software License; DejaVu changes are public domain",
+      "licenseFile": "assets/fonts/DejaVu-FONT-LICENSE.txt"
+    }
+  },
+  "securityNotes": {
+    "mammothExternalFileAccess": false,
+    "pdfjsIsEvalSupported": false,
+    "cdnVersionsPinned": true,
+    "note": "This is a reviewed direct-dependency inventory, not an automated transitive SBOM. Recheck upstream licenses and transitive notices before upgrading versions."
+  }
+}

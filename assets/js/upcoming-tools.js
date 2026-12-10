@@ -15,13 +15,16 @@
   const MB = 1024 * 1024;
   const MAX_PDF = 30 * MB;
   const MAX_IMAGE = 25 * MB;
-  const pdfjsUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-  const pdfWorkerUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdfjsUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs';
+  const pdfWorkerUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs';
   const pdfLibUrl = 'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js';
   const jszipUrl = '/assets/vendor/jszip.min.js?v=20261130-upcoming1';
   const libraries = Object.create(null);
   let busy = false;
   let pickedImage = null;
+  let pickedX=0,pickedY=0;
+  const imagePhaseTools=new Set(['image-upscaler','image-splitter','image-collage-maker','image-color-picker','image-palette-extractor','svg-to-png','image-to-ico']);
+  const reportTools = new Set(['pdf-reading-order-checker','pdf-accessibility-checker','pdf-redaction-audit','pdf-form-field-inspector']);
 
   const fileTools = new Set([
     'pdf-booklet-maker','n-up-pdf-maker','pdf-header-and-footer','pdf-page-background-changer',
@@ -174,7 +177,8 @@
       addFile('Choose files to attach', 'upExtra', '', true);
     } else if (slug === 'pdf-batch-rename') {
       addFile('Choose PDF files to rename', 'upFile', 'application/pdf,.pdf', true);
-      addField('Filename pattern', 'renamePattern', 'text', '{index}-{name}', { placeholder: '{index}-{name}' });
+      addField('Filename pattern', 'renamePattern', 'text', '{index}-{name}', { placeholder: '{index}-{name}', maxlength: 200 });
+      root.append(element('p',{class:'file-hint'},'Use {index}, {name} or {date}. Up to 200 PDFs; PDF header and end marker are screened, not full document contents.'));
     } else if (slug === 'image-collage-maker') {
       addFile('Choose 2 or more images', 'upFile', 'image/*', true);
       addSelect('Columns', 'columns', [['2','2 columns'],['3','3 columns'],['4','4 columns']], '2');
@@ -188,9 +192,10 @@
       addNumber('Columns', 'columns', 2, 1, 20, 1);
     } else if (slug === 'image-color-picker') {
       addFile('Choose an image', 'upFile', 'image/*');
-      addField('Selected colour', 'pickedColor', 'text', '#000000', { readonly: true });
-      addField('RGB value', 'pickedRgb', 'text', '0, 0, 0', { readonly: true });
-      addField('HSL value', 'pickedHsl', 'text', '0, 0%, 0%', { readonly: true });
+      addField('Selected colour', 'pickedColor', 'text', '', { readonly: true });
+      addField('RGB value', 'pickedRgb', 'text', '', { readonly: true });
+      addField('HSL value', 'pickedHsl', 'text', '', { readonly: true });
+      addField('Opacity', 'pickedAlpha', 'text', '', { readonly: true });
     } else if (slug === 'image-palette-extractor') {
       addFile('Choose an image', 'upFile', 'image/*');
       addSelect('Palette size', 'paletteSize', [['4','4 colours'],['5','5 colours'],['6','6 colours'],['8','8 colours'],['10','10 colours']], '6');
@@ -229,6 +234,7 @@
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addField('Background colour', 'bgColor', 'color', '#f3f4f6');
       addNumber('Render quality (scale)', 'renderScale', 1.5, 1, 2.5, 0.25);
+      addCheck('I understand the output is image-only and pale content may also change', 'confirmRasterBackground', false);
     } else if (slug === 'pdf-page-border') {
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addField('Border colour', 'borderColor', 'color', '#222222');
@@ -239,23 +245,31 @@
       addField('Header text', 'headerText', 'text', '');
       addField('Footer text', 'footerText', 'text', 'Page {page} of {pages}');
       addNumber('Font size (points)', 'fontSize', 9, 6, 24, 1);
+    } else if (slug === 'flatten-pdf') {
+      addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
+      addCheck('I understand the output is image-only and searchable text, links, attachments and interactive features are not retained', 'confirmFlatten', false);
+      addNumber('Render quality (scale)', 'renderScale', 1.5, 1, 2.5, 0.25);
     } else if (slug === 'pdf-booklet-maker') {
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addSelect('Paper size', 'pageSize', [['a4','A4 landscape'],['letter','US Letter landscape']], 'a4');
+      root.append(element('p',{class:'file-hint'},'Page artwork is imposed on new sheets. Interactive forms, annotations, bookmarks and signatures are not preserved.'));
     } else if (slug === 'n-up-pdf-maker') {
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addSelect('Pages per sheet', 'pagesPerSheet', [['2','2'],['4','4'],['6','6'],['9','9'],['16','16']], '4');
+      root.append(element('p',{class:'file-hint'},'Page artwork is imposed on new sheets. Interactive forms, annotations, bookmarks and signatures are not preserved.'));
       addSelect('Paper size', 'pageSize', [['a4','A4'],['letter','US Letter']], 'a4');
     } else if (slug === 'pdf-page-label-editor') {
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addNumber('Start applying this label style at page', 'startPage', 1, 1, 9999, 1);
       addSelect('Numbering style', 'labelStyle', [['D','1, 2, 3'],['R','I, II, III'],['r','i, ii, iii'],['A','A, B, C'],['a','a, b, c']], 'D');
       addNumber('Starting number', 'startNumber', 1, 1, 9999, 1);
-      addField('Optional prefix', 'labelPrefix', 'text', '');
+      addField('Optional prefix', 'labelPrefix', 'text', '', {maxlength: 200});
+      addCheck('Replace existing page labels if present (including earlier label ranges)', 'replacePageLabels', false);
     } else if (slug === 'pdf-bookmark-editor') {
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addTextarea('Bookmark titles, one per line', 'bookmarkTitles', 'Introduction\nChapter 1\nChapter 2\nConclusion', 7);
-      addField('Page numbers (optional)', 'bookmarkPages', 'text', '', { placeholder: '1, 3, 8, 14' });
+      addField('Page numbers (optional)', 'bookmarkPages', 'text', '', { placeholder: '1, 3, 8, 14', maxlength: 4000 });
+      addCheck('Replace existing bookmarks if present (including nested bookmarks)', 'replaceBookmarks', false);
     } else if (slug === 'pdf-page-duplicator') {
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addField('Pages to duplicate', 'duplicatePages', 'text', '', { placeholder: 'Example: 2, 4-5' });
@@ -263,6 +277,9 @@
     } else if (slug === 'pdf-redaction-audit') {
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addCheck('Include selectable-text overlap checks', 'checkTextOverlap', true);
+    } else if (slug === 'pdf-form-field-inspector') {
+      addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
+      addCheck('Include field values in the downloaded report (may contain private information)', 'includeFieldValues', false);
     } else if (slug === 'pdf-link-checker') {
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addNumber('Maximum links to check', 'maxLinks', 30, 1, 100, 1);
@@ -270,9 +287,13 @@
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addNumber('Render quality (scale)', 'renderScale', 1.5, 1, 2.5, 0.25);
       if (slug === 'pdf-to-black-and-white') addNumber('Black and white threshold', 'threshold', 160, 1, 254, 1);
+      addCheck('I understand that the new PDF contains images only, not selectable text, links or forms.', 'confirmRasterColor', false);
+      root.append(element('p',{class:'file-hint'},'Up to 40 pages; large pages may render at a lower resolution. Keep the original PDF.'));
     } else if (slug === 'pdf-to-svg' || slug === 'pdf-to-tiff' || slug === 'pdf-to-webp' || slug === 'pdf-to-bmp') {
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
       addNumber('Render quality (scale)', 'renderScale', 1.5, 1, 2.5, 0.25);
+      if(slug==='pdf-to-webp') addNumber('WebP quality (%)','webpQuality',90,10,100,5);
+      root.append(element('p',{class:'file-hint'},'Up to 40 pages. Multiple pages download as a ZIP; large pages may render at a lower resolution.'));
     } else if (slug === 'pdf-to-html' || slug === 'pdf-to-epub' || slug === 'pdf-to-rtf' || slug === 'pdf-to-odt' ||
                slug === 'pdf-link-extractor' || slug === 'extract-pdf-attachments' || slug === 'pdf-page-size-checker' ||
                slug === 'pdf-reading-order-checker' || slug === 'pdf-accessibility-checker' ||
@@ -290,21 +311,26 @@
       $('upExtra').addEventListener('change', updateRunState);
     }
     if (slug === 'image-color-picker') {
-      const preview = element('canvas', { id: 'pickerCanvas', class: 'upcoming-picker-canvas', hidden: true });
+      const preview = element('canvas', { id: 'pickerCanvas', class: 'upcoming-picker-canvas', hidden: true, tabindex: '0', role: 'img', 'aria-label':'Image colour picker. Click or use arrow keys to sample source pixels.' });
       root.append(preview);
       preview.addEventListener('click', event => {
-        const rect = preview.getBoundingClientRect();
-        const x = Math.min(preview.width - 1, Math.max(0, Math.floor((event.clientX - rect.left) * preview.width / rect.width)));
-        const y = Math.min(preview.height - 1, Math.max(0, Math.floor((event.clientY - rect.top) * preview.height / rect.height)));
-        if(!pickedImage)return;
-        const sx=Math.min(pickedImage.width-1,Math.floor((event.clientX-rect.left)*pickedImage.width/rect.width)),sy=Math.min(pickedImage.height-1,Math.floor((event.clientY-rect.top)*pickedImage.height/rect.height));
-        const pixel = pickedImage.getContext('2d').getImageData(Math.max(0,sx),Math.max(0,sy),1,1).data;
-        const rgb = `rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`;
-        $('pickedColor').value = rgbToHex(pixel[0], pixel[1], pixel[2]);
-        $('pickedRgb').value = `${pixel[0]}, ${pixel[1]}, ${pixel[2]}`;
-        $('pickedHsl').value = rgbToHsl(pixel[0], pixel[1], pixel[2]);
-        setStatus(`Picked ${$('pickedColor').value} at pixel ${sx}, ${sy}.`, 'success');
+        if(!pickedImage||busy)return;
+        const rect=preview.getBoundingClientRect(),style=getComputedStyle(preview),left=parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft),top=parseFloat(style.borderTopWidth)+parseFloat(style.paddingTop),right=parseFloat(style.borderRightWidth)+parseFloat(style.paddingRight),bottom=parseFloat(style.borderBottomWidth)+parseFloat(style.paddingBottom);
+        const w=rect.width-left-right,h=rect.height-top-bottom;
+        if(w<=0||h<=0)return;
+        pickSourcePixel(Math.floor((event.clientX-rect.left-left)*pickedImage.width/w),Math.floor((event.clientY-rect.top-top)*pickedImage.height/h));
       });
+      preview.addEventListener('keydown',event=>{
+        if(!pickedImage||busy||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
+        event.preventDefault();const step=event.shiftKey?10:1;
+        pickSourcePixel(pickedX+((event.key==='ArrowRight')-(event.key==='ArrowLeft'))*step,pickedY+((event.key==='ArrowDown')-(event.key==='ArrowUp'))*step);
+      });
+    }
+    if(imagePhaseTools.has(slug)){
+      const notes={'image-upscaler':'Standard resampling, not AI. Maximum output: 20 megapixels and 8192 pixels per side. JPG uses a white background.','image-splitter':'Up to 200 tiles; 60 MB combined encoded tile limit. Original pixel boundaries and transparency are retained.','image-collage-maker':'2–30 images, up to 100 MB combined input. Each image is decoded separately; fixed 500 px cells.','image-color-picker':'Samples original pixels, not the scaled preview. Arrow keys move 1 pixel; Shift + arrow moves 10. Fully transparent pixels have no reliable visible colour.','image-palette-extractor':'Approximate palette from up to 120 × 120 nearest-neighbour samples. Pixels below 80% opacity are ignored. Fewer colours may be returned.','svg-to-png':'Standalone SVG only; external references, active content and unsupported CSS references are rejected. Maximum 20 megapixels and 8192 pixels per side.','image-to-ico':'Preserves aspect ratio with transparent padding. PNG-encoded ICO entries.'};
+      root.append(element('p',{class:'file-hint'},notes[slug]));
+      status?.setAttribute('role','status');status?.setAttribute('aria-live','polite');
+      root.addEventListener('change',()=>{if(!busy){if(output)output.value='';if(resultPanel){resultPanel.hidden=true;resultPanel.querySelectorAll('.upcoming-swatches').forEach(n=>n.remove());}setStatus('Input updated. Run the tool to create a fresh result.');}});
     }
     if (slug === 'html-minifier') {
       const tip = element('p', { class: 'file-hint' }, 'This conservative minifier removes ordinary HTML comments and preserves whitespace, quoted attributes and raw text. It does not rename variables or minify JavaScript/CSS.');
@@ -318,7 +344,15 @@
     root.append(hint);
     runButton.disabled = !hasRequiredInput();
     root.querySelectorAll('textarea,input,select').forEach(node => node.addEventListener('input', updateRunState));
-    if(slug==='image-color-picker')$('upFile').addEventListener('change',()=>{if(pickedImage)cleanCanvas(pickedImage);pickedImage=null;$('pickerCanvas').hidden=true;for(const id of ['pickedColor','pickedRgb','pickedHsl'])$(id).value='';setStatus('Load the selected image to pick a colour.');});
+    if(['pdf-batch-rename','csv-to-pdf','image-dpi-changer','image-metadata-remover'].includes(slug)){
+      status?.setAttribute('role','status');status?.setAttribute('aria-live','polite');
+      root.addEventListener('change',()=>{if(!busy)setStatus('Input updated. Run the tool to create a new download.');});
+    }
+    if(reportTools.has(slug)){
+      status?.setAttribute('role','status');status?.setAttribute('aria-live','polite');
+      root.addEventListener('change',()=>{if(!busy){if(output)output.value='';if(resultPanel)resultPanel.hidden=true;setStatus('Input updated. Run the tool to create a fresh report.');}});
+    }
+    if(slug==='image-color-picker')$('upFile').addEventListener('change',resetPicker);
   }
 
   function updateRunState() {
@@ -385,28 +419,33 @@
     return unsafe || /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function parseCSV(text) {
-    const rows = []; let row = [], cell = '', quoted = false;
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i], next = text[i + 1];
-      if (quoted) {
-        if (ch === '"' && next === '"') { cell += '"'; i++; }
-        else if (ch === '"') quoted = false;
-        else cell += ch;
-      } else if (ch === '"' && !cell) quoted = true;
-      else if (ch === ',') { row.push(cell); cell = ''; }
-      else if (ch === '\n') { row.push(cell.replace(/\r$/, '')); rows.push(row); row = []; cell = ''; }
-      else cell += ch;
+    text=text.replace(/^\uFEFF/,'');
+    const rows=[];let row=[],cell='',state='start';
+    function pushCell(){row.push(cell);cell='';state='start';if(row.length>50)throw Error('This preview supports up to 50 columns per CSV.');}
+    function pushRow(){pushCell();if(row.some(v=>v.trim()!=='')){rows.push(row);if(rows.length>501)throw Error('This preview supports up to 500 data rows per CSV. Split larger files into smaller parts.');}row=[];}
+    for(let i=0;i<text.length;i++){
+      const ch=text[i];
+      if(state==='quoted'){
+        if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++;}else state='closed';}else cell+=ch;
+      }else if(ch===',')pushCell();
+      else if(ch==='\r'||ch==='\n'){pushRow();if(ch==='\r'&&text[i+1]==='\n')i++;}
+      else if(state==='closed')throw Error('Invalid CSV: unexpected character after a closing quote.');
+      else if(ch==='"'){if(state!=='start')throw Error('Invalid CSV: quote inside an unquoted field.');state='quoted';}
+      else{cell+=ch;state='plain';}
     }
-    row.push(cell.replace(/\r$/, ''));
-    if (row.some(v => v !== '') || !rows.length) rows.push(row);
+    if(state==='quoted')throw Error('Invalid CSV: an opening quote is not closed.');
+    if(row.length||cell||state==='closed')pushRow();
     return rows;
   }
   async function openPdfJs(file, maxPages) {
     checkFile(file, ['pdf'], MAX_PDF);
     const lib = await getPdfJs();
-    const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, useSystemFonts: true }).promise;
-    if (!doc.numPages || doc.numPages > (maxPages || 120)) { await doc.destroy(); throw new Error('Use a PDF with 1 to ' + (maxPages || 120) + ' pages.'); }
-    return doc;
+    const task = lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, useSystemFonts: true });
+    try {
+      const doc = await reportDeadline(task.promise, 30000, 'Opening PDF');
+      if (!doc.numPages || doc.numPages > (maxPages || 120)) throw new Error('Use a PDF with 1 to ' + (maxPages || 120) + ' pages.');
+      return doc;
+    } catch(error) { try { await reportDeadline(Promise.resolve(task.destroy()),5000,'PDF cleanup'); } catch(_) {} throw error; }
   }
   async function openPdfLib(file) {
     checkFile(file, ['pdf'], MAX_PDF);
@@ -425,43 +464,6 @@
     }
     return pages;
   }
-  async function renderPdfPage(pdf, pageNumber, scale, background) {
-    const page = await pdf.getPage(pageNumber);
-    const base = page.getViewport({ scale: 1 });
-    const desired = Number(scale || 1.5);
-    const safeScale = Math.min(desired, Math.sqrt(25000000 / Math.max(1, base.width * base.height)));
-    const viewport = page.getViewport({ scale: safeScale });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.ceil(viewport.width));
-    canvas.height = Math.max(1, Math.ceil(viewport.height));
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    await page.render({ canvasContext: ctx, viewport, background: background || '#ffffff' }).promise;
-    return { canvas, width: base.width, height: base.height, page };
-  }
-  async function renderPdfCanvases(file, scale, transform, maxPages) {
-    const pdf = await openPdfJs(file, maxPages || 50);
-    const canvases = [];
-    try {
-      for (let i = 1; i <= pdf.numPages; i++) {
-        setStatus('Rendering page ' + i + ' of ' + pdf.numPages + '…');
-        const rendered = await renderPdfPage(pdf, i, scale || 1.5, transform && transform.background);
-        if (transform) transform(rendered.canvas, i);
-        canvases.push(rendered);
-      }
-    } finally { await pdf.destroy(); }
-    return canvases;
-  }
-  async function canvasesToPdf(canvases, filename) {
-    const lib = await getPdfLib(), doc = await lib.PDFDocument.create();
-    for (const item of canvases) {
-      const bytes = new Uint8Array(await (await canvasBlob(item.canvas, 'image/png')).arrayBuffer());
-      const image = await doc.embedPng(bytes);
-      const page = doc.addPage([item.width, item.height]);
-      page.drawImage(image, { x: 0, y: 0, width: item.width, height: item.height });
-    }
-    const bytes = await doc.save();
-    download(new Blob([bytes], { type: 'application/pdf' }), filename);
-  }
   // First-party raster export: no CDN, no parsing untrusted PDF input.
   // White backing is intentional for transparent pixels; the pages are not selectable text.
   async function localRasterPdf(items, filename) {
@@ -477,7 +479,10 @@
     obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
     obj(2, '<< /Type /Pages /Count ' + items.length + ' /Kids [' + items.map((_,i)=>(3+3*i)+' 0 R').join(' ') + '] >>');
     for (let i=0;i<items.length;i++) {
-      const item=items[i], canvas=item.canvas, w=canvas.width,h=canvas.height;
+      const item=items[i]; let canvas=item.canvas, bitmap;
+      try {
+      if(item.blob){bitmap=await createImageBitmap(item.blob);canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext('2d').drawImage(bitmap,0,0);bitmap.close();bitmap=null;}
+      const w=canvas.width,h=canvas.height;
       const W=Number(item.width),H=Number(item.height);
       if (!Number.isFinite(W)||!Number.isFinite(H)||W<=0||H<=0||W>14400||H>14400||!w||!h||w*h>20000000||(pixels+=w*h)>60000000) throw new Error('Raster PDF exceeds the supported page or pixel limit.');
       const ctx=canvas.getContext('2d');ctx.save();ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.restore();
@@ -488,7 +493,7 @@
       obj(n+1,`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>`,bytes);
       const content=enc.encode(`q ${W.toFixed(3)} 0 0 ${H.toFixed(3)} 0 0 cm /Im Do Q\n`);
       obj(n+2,`<< /Length ${content.length} >>`,content);
-      cleanCanvas(canvas);
+      } finally {if(bitmap)bitmap.close();if(canvas)cleanCanvas(canvas);}
     }
     const xref=length;add('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');
     for(let i=1;i<offsets.length;i++)add(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
@@ -534,60 +539,51 @@
   function cleanCanvas(canvas) { canvas.width = 1; canvas.height = 1; }
 
   function textToBlocks(text, mode) {
-    const lines = String(text || '').replace(/\r/g, '').split('\n');
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
     if (mode !== 'markdown') return lines.map(line => ({ text: line, type: 'p' }));
-    const blocks = [];
+    const blocks = []; let fence=null;
+    const inline = value => value.replace(/(`+)([^`]+)\1|\*\*([^*]+)\*\*|__([^_]+)__|(?<!\w)\*([^*\n]+)\*(?!\w)|(?<!\w)_([^_\n]+)_(?!\w)/g,(_,ticks,code,bold,under,em,em2)=>code??bold??under??em??em2??_);
     for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) { blocks.push({ text: '', type: 'gap' }); continue; }
-      const heading = /^(#{1,6})\s+(.+)$/.exec(trimmed);
-      if (heading) blocks.push({ text: heading[2].replace(/[*_`]/g,''), type: 'h' + heading[1].length });
-      else if (/^[-*+]\s+/.test(trimmed)) blocks.push({ text: '• ' + trimmed.replace(/^[-*+]\s+/, '').replace(/[*_`]/g,''), type: 'p' });
-      else if (/^\d+[.)]\s+/.test(trimmed)) blocks.push({ text: trimmed.replace(/[*_`]/g,''), type: 'p' });
-      else blocks.push({ text: trimmed.replace(/[*_`]/g,''), type: 'p' });
+      const trimmed=line.trim(), mark=/^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+      if(fence){if(mark&&mark[1][0]===fence[0]&&mark[1].length>=fence.length&&!mark[2].trim()){fence=null;continue;}blocks.push({text:line,type:'code'});continue;}
+      if(mark){fence=mark[1];continue;}
+      if(!trimmed){blocks.push({text:'',type:'gap'});continue;}
+      const heading=/^\s{0,3}(#{1,6})\s+(.+)$/.exec(line);
+      if(heading)blocks.push({text:inline(heading[2]),type:'h'+heading[1].length});
+      else if(/^[-*+]\s+/.test(trimmed))blocks.push({text:'• '+inline(trimmed.replace(/^[-*+]\s+/,'')),type:'p'});
+      else blocks.push({text:inline(line),type:'p'});
     }
     return blocks;
   }
   async function textToPdf(text, title, pageSize, mode) {
-    const paper = pageSize === 'letter' ? [612,792] : [595.28,841.89];
-    const scale = 2, width = Math.round(paper[0] * scale), height = Math.round(paper[1] * scale);
-    const margin = 84, lineHeight = 30, maxWidth = width - margin * 2;
-    let canvas = document.createElement('canvas'), ctx, y, pages = [];
-    function newPage() {
-      canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
-      ctx = canvas.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,width,height);
-      y = margin;
-      if (title) { ctx.fillStyle = '#111827'; ctx.font = 'bold 30px Arial'; ctx.fillText(title, margin, y); y += 48; }
-    }
-    function wrapLine(value, font) {
-      ctx.font = font;
-      const words = String(value).split(/\s+/), lines = []; let line = '';
-      for (const word of words) {
-        const next = line ? line + ' ' + word : word;
-        if (ctx.measureText(next).width > maxWidth && line) { lines.push(line); line = word; }
-        else line = next;
-      }
-      if (line || !lines.length) lines.push(line);
-      return lines;
-    }
-    function pushPage() { if(pages.length>=25)throw new Error('Text would create more than 25 pages. Split it into smaller documents.'); pages.push(canvas); }
-    newPage();
-    for (const block of textToBlocks(text, mode)) {
-      if (block.type === 'gap') { if(y+14+margin>height){pushPage();newPage();} y += 14; continue; }
-      const heading = /^h[1-6]$/.test(block.type);
-      const fontSize = heading ? Math.max(22, 34 - Number(block.type[1]) * 2) : Number($('fontSize')?.value || 12) * 2;
-      const font = (heading ? 'bold ' : '') + fontSize + 'px Arial';
-      const lines = wrapLine(block.text, font);
-      for (const line of lines) {
-        if (y + lineHeight + margin > height) { pushPage(); newPage(); }
-        ctx.font = font; ctx.fillStyle = '#111827';
-        ctx.fillText(line, margin, y, maxWidth); y += lineHeight;
-      }
-      y += heading ? 16 : 8;
-    }
-    pushPage();
-    const canvases = pages.map(c => ({ canvas: c, width: paper[0], height: paper[1] }));
-    await localRasterPdf(canvases, safeName(title || 'document') + '.pdf');
+    if(!String(text||'').trim())throw new Error('Enter printable text.');
+    if(!['a4','letter'].includes(pageSize))throw new Error('Choose a supported page size.');
+    const base=Number($('fontSize')?.value||12);
+    if(![10,11,12,14].includes(base))throw new Error('Choose a supported font size.');
+    const paper=pageSize==='letter'?[612,792]:[595.28,841.89],scale=2,width=Math.round(paper[0]*scale),height=Math.round(paper[1]*scale);
+    const margin=84,maxWidth=width-2*margin,pages=[];let canvas,ctx,y,encoded=0,used=false;
+    const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+    function newPage(){canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.textBaseline='top';y=margin;used=false;
+      if(title){ctx.fillStyle='#111827';ctx.font='bold 30px Arial';ctx.fillText(title,margin,y,maxWidth);y+=48;}}
+    function* wrapLine(value,font){ctx.font=font;let line='';const words=String(value).replace(/\t/g,'    ').match(/\s+|\S+/gu)||[''];
+      for(const word of words){if(ctx.measureText(line+word).width<=maxWidth){line+=word;continue;}if(line){yield line;line='';}
+        if(ctx.measureText(word).width<=maxWidth){line=word;continue;}
+        const chars=segmenter?Array.from(segmenter.segment(word),x=>x.segment):Array.from(word);
+        for(const ch of chars){if(line&&ctx.measureText(line+ch).width>maxWidth){yield line;line='';}line+=ch;}
+      }yield line;}
+    async function pushPage(){if(pages.length>=25)throw new Error('Text would create more than 25 pages. Split it into smaller documents.');
+      const blob=await canvasBlob(canvas,'image/png');encoded+=blob.size;if(encoded>40*1024*1024)throw new Error('Text pages exceed the supported memory limit.');
+      pages.push({blob,width:paper[0],height:paper[1]});cleanCanvas(canvas);canvas=null;setStatus('Preparing page '+pages.length+'…');}
+    try{newPage();for(const block of textToBlocks(text,mode)){
+      if(block.type==='gap'){y+=14;continue;}
+      const heading=/^h[1-6]$/.test(block.type),fontSize=heading?Math.max(22,34-Number(block.type[1])*2):base*2;
+      const font=(heading?'bold ':'')+fontSize+'px '+(block.type==='code'?'monospace':'Arial'),lineHeight=Math.ceil(fontSize*1.35);
+      // Materialize wrapped lines before page changes so measurement uses the intended font.
+      const lines=[...wrapLine(block.text,font)];
+      for(const line of lines){if(y+lineHeight>height-margin){await pushPage();newPage();}ctx.font=font;ctx.fillStyle='#111827';ctx.fillText(line,margin,y);y+=lineHeight;used=true;}
+      y+=heading?16:8;
+    }if(used||!pages.length)await pushPage();await localRasterPdf(pages,safeName(title||'document')+'.pdf');setStatus('Created an image-based PDF. Text is not selectable.','success');}
+    finally{if(canvas)cleanCanvas(canvas);pages.length=0;}
   }
   async function getImage(file) {
     checkFile(file, null, MAX_IMAGE);
@@ -784,7 +780,7 @@
     let gce = { disposal: 0, transparent: false, transparentIndex: -1 };
     let composite = new Uint8ClampedArray(width * height * 4);
     for (let i = 0; i < width * height; i++) { composite[i * 4] = backgroundColor[0]; composite[i * 4 + 1] = backgroundColor[1]; composite[i * 4 + 2] = backgroundColor[2]; composite[i * 4 + 3] = 255; }
-    let previous = null, restore = null;
+    let previous = null, restore = null, encoded=0;
     while (pos < bytes.length && frames.length < limit) {
       const marker = byte();
       if (marker === 0x3B) break;
@@ -795,7 +791,7 @@
           if (size !== 4 || pos + 5 > bytes.length) throw new Error('The GIF graphic-control extension is invalid.');
           const flags = byte(); word();
           gce = { disposal: (flags >> 2) & 7, transparent: !!(flags & 1), transparentIndex: byte() };
-          byte();
+          if(byte()!==0)throw Error('Invalid GIF graphic-control terminator.');
         } else {
           if (label === 0xFF || label === 0x01) { const size = byte(); pos += size; }
           skipBlocks();
@@ -829,7 +825,7 @@
       for (let y = 0; y < frameHeight; y++) for (let x = 0; x < frameWidth; x++) {
         const paletteIndex = indices[y * frameWidth + x];
         if (gce.transparent && paletteIndex === gce.transparentIndex) continue;
-        const color = palette[paletteIndex]; if (!color) continue;
+        const color = palette[paletteIndex]; if (!color) throw Error('Invalid GIF palette index.');
         const at = ((top + y) * width + left + x) * 4;
         composite[at] = color[0]; composite[at + 1] = color[1]; composite[at + 2] = color[2]; composite[at + 3] = 255;
       }
@@ -838,9 +834,7 @@
       const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
       const context = canvas.getContext('2d');
       const imageData = context.createImageData(width, height); imageData.data.set(composite); context.putImageData(imageData, 0, 0);
-      const blob = await canvasBlob(canvas, 'image/png');
-      frames.push({ canvas: { width, height }, blob });
-      canvas.width = canvas.height = 1;
+      try {const blob=await checkedImageBlob(canvas,'image/png');if((encoded+=blob.size)>60*MB)throw Error('Encoded GIF frames exceed 60 MB.');frames.push({canvas:{width,height},blob});}finally{cleanCanvas(canvas);}
       previous = { left, top, width: frameWidth, height: frameHeight, disposal: gce.disposal, backgroundAlpha };
       restore = restoreBeforeFrame;
       gce = { disposal: 0, transparent: false, transparentIndex: -1 };
@@ -854,21 +848,24 @@
   async function extractGifFrames(file, maxFrames) {
     checkFile(file,['gif'],MAX_IMAGE);
     if (!Number.isInteger(maxFrames)||maxFrames<1||maxFrames>100)throw new Error('Choose between 1 and 100 frames.');
-    const buffer = await file.arrayBuffer();
+    const buffer = await file.arrayBuffer(), head=new Uint8Array(buffer), view=new DataView(buffer);
+    if(head.length<13||!['GIF87a','GIF89a'].includes(String.fromCharCode(...head.slice(0,6))))throw Error('Invalid GIF signature or header.');
+    const w=view.getUint16(6,true),h=view.getUint16(8,true);validateImageGeometry(w,h,20000000,8192);
     if ('ImageDecoder' in window) {
       const decoder = new ImageDecoder({ data: buffer, type: 'image/gif' });
       const frames=[];
       try {
-        await decoder.tracks.ready;
-        const count = Math.min(decoder.tracks.selectedTrack.frameCount, maxFrames);
+        await reportDeadline(decoder.tracks.ready,15000,'GIF track decoding');
+        const count = Math.min(decoder.tracks.selectedTrack?.frameCount||0, maxFrames);
         if (!count) throw new Error('No GIF frames were found.');
-        let pixels=0;
+        let pixels=0,encoded=0;
         for (let i=0;i<count;i++) {
           setStatus('Decoding GIF frame ' + (i+1) + ' of ' + count + '…');
-          const result=await decoder.decode({frameIndex:i});
+          const result=await reportDeadline(decoder.decode({frameIndex:i,completeFramesOnly:true}),15000,'GIF frame decoding');
           const frame=result.image, canvas=document.createElement('canvas');
-          try { if(frame.displayWidth*frame.displayHeight>20000000||(pixels+=frame.displayWidth*frame.displayHeight)>50000000)throw new Error('GIF exceeds the frame pixel limit.');canvas.width=frame.displayWidth;canvas.height=frame.displayHeight;canvas.getContext('2d').drawImage(frame,0,0); } finally { frame.close(); }
-          const blob=await canvasBlob(canvas,'image/png'); frames.push({canvas:{width:canvas.width,height:canvas.height},blob}); canvas.width=canvas.height=1;
+          try { if(!result.complete||frame.displayWidth!==w||frame.displayHeight!==h||(pixels+=w*h)>50000000)throw Error('GIF exceeds the frame pixel limit or contains an incomplete frame.');canvas.width=w;canvas.height=h;canvas.getContext('2d').drawImage(frame,0,0);
+            const blob=await checkedImageBlob(canvas,'image/png');if((encoded+=blob.size)>60*MB)throw Error('Encoded GIF frames exceed 60 MB.');frames.push({canvas:{width:w,height:h},blob});
+          } finally {frame.close();cleanCanvas(canvas);}
         }
       } finally { decoder.close(); }
       return frames;
@@ -879,23 +876,22 @@
 
   function makeTiff(canvas) {
     const w=canvas.width,h=canvas.height,src=canvasPixels(canvas).data;
-    const rgb=new Uint8Array(w*h*3);
-    for(let i=0,j=0;i<src.length;i+=4){rgb[j++]=src[i];rgb[j++]=src[i+1];rgb[j++]=src[i+2];}
-    const entries=10, ifdOffset=8, bitsOffset=ifdOffset+2+entries*12+4, pixelOffset=bitsOffset+6, buffer=new ArrayBuffer(pixelOffset+rgb.length), out=new Uint8Array(buffer), view=new DataView(buffer);
+    const rgbLength=w*h*3;
+    const entries=10, ifdOffset=8, bitsOffset=ifdOffset+2+entries*12+4, pixelOffset=bitsOffset+6, buffer=new ArrayBuffer(pixelOffset+rgbLength), out=new Uint8Array(buffer), view=new DataView(buffer);
     out[0]=0x49;out[1]=0x49;writeU16LE(view,2,42);writeU32LE(view,4,ifdOffset);writeU16LE(view,ifdOffset,entries);
     const tags=[
       [256,4,1,w],[257,4,1,h],[258,3,3,bitsOffset],[259,3,1,1],[262,3,1,2],
-      [273,4,1,pixelOffset],[277,3,1,3],[278,4,1,h],[279,4,1,rgb.length],[284,3,1,1]
+      [273,4,1,pixelOffset],[277,3,1,3],[278,4,1,h],[279,4,1,rgbLength],[284,3,1,1]
     ];
     tags.forEach((t,i)=>{const p=ifdOffset+2+i*12;writeU16LE(view,p,t[0]);writeU16LE(view,p+2,t[1]);writeU32LE(view,p+4,t[2]);if(t[1]===3&&t[2]===1)writeU16LE(view,p+8,t[3]);else writeU32LE(view,p+8,t[3]);});
-    writeU32LE(view,ifdOffset+2+entries*12,0);writeU16LE(view,bitsOffset,8);writeU16LE(view,bitsOffset+2,8);writeU16LE(view,bitsOffset+4,8);out.set(rgb,pixelOffset);
+    writeU32LE(view,ifdOffset+2+entries*12,0);writeU16LE(view,bitsOffset,8);writeU16LE(view,bitsOffset+2,8);writeU16LE(view,bitsOffset+4,8);for(let i=0,j=pixelOffset;i<src.length;i+=4){out[j++]=src[i];out[j++]=src[i+1];out[j++]=src[i+2];}
     return new Blob([buffer],{type:'image/tiff'});
   }
 
 
   async function csvToPdf(file) {
     checkFile(file,['csv'],10*MB);
-    const rows=parseCSV(await file.text()).filter(row=>row.some(cell=>String(cell).trim()!==''));
+    const rows=parseCSV(await file.text());
     if(!rows.length)throw new Error('The CSV file is empty.');
     if(rows.length>501)throw new Error('This preview supports up to 500 data rows per CSV. Split larger files into smaller parts.');
     const maxCols=Number($('maxColumns').value),totalCols=Math.max(...rows.map(row=>row.length));
@@ -934,14 +930,33 @@
         pages.push({canvas,width:paper[0],height:paper[1]});
       }
     }
-    await localRasterPdf(pages,safeName(file.name)+'.pdf');
+    try{await localRasterPdf(pages,safeName(file.name)+'.pdf');}finally{pages.forEach(item=>cleanCanvas(item.canvas));}
   }
   async function pdfToTextFormat(file, format) {
-    const pdf=await openPdfJs(file,100);
-    try {
-      const pages=await extractPdfPagesText(pdf,true), title=safeName(file.name);
-      if (!pages.some(p=>p.text.trim())) throw new Error('No selectable text was found. Scanned pages need OCR before text export.');
-      for (const page of pages) if (!page.text.trim()) page.text='[No selectable text on this page; OCR required.]';
+    checkFile(file,['pdf'],MAX_PDF);
+    const bytes=await file.arrayBuffer();
+    const extracted=await new Promise((resolve,reject)=>{
+      let worker,timer,finished=false;
+      const finish=(error,value)=>{if(finished)return;finished=true;clearTimeout(timer);worker?.terminate();error?reject(error):resolve(value);};
+      try {
+        worker=new Worker('/assets/js/pdf-text-worker-v161.js');
+        timer=setTimeout(()=>finish(new Error('PDF processing timed out. Try a smaller supported file.')),20000);
+        worker.onerror=()=>finish(new Error('Local PDF worker failed. Reload and try again.'));
+        worker.onmessageerror=()=>finish(new Error('Invalid PDF worker response.'));
+        worker.onmessage=({data})=>{
+          if(!data?.ok)return finish(new Error(data?.error||'PDF extraction failed.'));
+          const pages=data.pages;
+          if(!Array.isArray(pages)||!pages.length||pages.length>100||pages.some(x=>x!==null&&typeof x!=='string')||pages.every(x=>x===null)||pages.reduce((n,x)=>n+(x?.length||0),0)>250000)return finish(new Error('Invalid extraction response.'));
+          finish(null,pages);
+        };
+        worker.postMessage(bytes,[bytes]);
+      }catch(error){finish(error);}
+    });
+    const missing=extracted.flatMap((text,i)=>text===null?[i+1]:[]);
+    // XML 1.0 cannot represent some control characters. Reject instead of corrupting a document.
+    if(extracted.some(text=>text!==null&&/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(text)))throw new Error('Extracted text contains unsupported control characters.');
+    const pages=extracted.map((text,i)=>({page:i+1,text:text===null?'[No readable selectable text on this page; OCR may be required.]':text})),title=safeName(file.name);
+    {
       const joined=pages.map(p=>`Page ${p.page}\n${p.text}`).join('\n\n');
       if (format==='html') {
         const body=pages.map(p=>`<section><h2>Page ${p.page}</h2><pre>${escHtml(p.text)}</pre></section>`).join('\n');
@@ -960,70 +975,138 @@
         const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});
         download(blob,title+'.odt');
       } else if (format==='epub') {
-        const Zip=await getZip(),zip=new Zip(),bookTitle=file.name.replace(/\.pdf$/i,'')||'PDF export';
+        const Zip=await getZip(),zip=new Zip(),bookTitle=file.name.replace(/\.pdf$/i,'').replace(/[\u0000-\u001f\ufffe\uffff]/gu,' ')||'PDF export';
         zip.file('mimetype','application/epub+zip',{compression:'STORE'});
         zip.file('META-INF/container.xml','<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
         const xhtml=pages.map(p=>`<section epub:type="chapter"><h2>Page ${p.page}</h2><pre>${escHtml(p.text)}</pre></section>`).join('');
         zip.file('OEBPS/chapter.xhtml','<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>'+escXml(bookTitle)+'</title><link rel="stylesheet" href="styles.css"/></head><body><h1>'+escXml(bookTitle)+'</h1>'+xhtml+'</body></html>');
         zip.file('OEBPS/nav.xhtml','<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><h1>Contents</h1><ol><li><a href="chapter.xhtml">PDF text</a></li></ol></nav></body></html>');
         zip.file('OEBPS/styles.css','body{font-family:serif;line-height:1.5}pre{white-space:pre-wrap;overflow-wrap:anywhere}section{page-break-before:always}');
-        zip.file('OEBPS/content.opf','<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">urn:wordtopdf:'+Date.now()+'</dc:identifier><dc:title>'+escXml(bookTitle)+'</dc:title><dc:language>en</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/><item id="css" href="styles.css" media-type="text/css"/></manifest><spine><itemref idref="chapter"/></spine></package>');
+        zip.file('OEBPS/content.opf','<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">urn:wordtopdf:'+Date.now()+'</dc:identifier><dc:title>'+escXml(bookTitle)+'</dc:title><dc:language>und</dc:language><meta property="dcterms:modified">'+new Date().toISOString().replace(/\.\d{3}Z$/,'Z')+'</meta></metadata><manifest><item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/><item id="css" href="styles.css" media-type="text/css"/></manifest><spine><itemref idref="chapter"/></spine></package>');
         const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});
         download(blob,title+'.epub');
       }
-    } finally { await pdf.destroy(); }
+    }
+    setStatus('Conversion complete. Review extracted text against the original PDF.'+(missing.length?' No readable text on page(s): '+missing.join(', ')+'. These pages were marked in the export.':''),'success');
+  }
+  async function openDocumentArchive(file){
+    const Zip=await getZip(),zip=await Zip.loadAsync(file),entries=Object.values(zip.files);let total=0;
+    if(entries.length>2500)throw Error('Document has too many archive entries.');
+    for(const entry of entries){if(entry.dir)continue;const n=entry._data?.uncompressedSize;
+      if(!Number.isSafeInteger(n)||n<0||n>32*MB||(total+=n)>100*MB)throw Error('Document archive exceeds the declared expanded size limit.');
+      if(entry.unsafeOriginalName&&entry.unsafeOriginalName!==entry.name)throw Error('Document contains an unsafe archive path.');
+    }return zip;
+  }
+  async function readDocumentXml(zip,path,limit=10*MB){
+    const entry=zip.file(path);if(!entry)throw Error('Required document part is missing: '+path);
+    if(entry._data?.uncompressedSize>limit)throw Error('Document XML exceeds the processing limit.');
+    const data=await entry.async('uint8array');if(data.length>limit)throw Error('Document XML exceeds the processing limit.');
+    const text=new TextDecoder('utf-8',{fatal:true}).decode(data);if(/<!DOCTYPE[^>]*\[|<!ENTITY/i.test(text))throw Error('Document XML contains unsupported entity declarations.');
+    const doc=new DOMParser().parseFromString(text,'application/xml');if(doc.querySelector('parsererror'))throw Error('Invalid document XML: '+path);return doc;
+  }
+  function resolveEpubPath(base,href){
+    const raw=String(href||'').split('#')[0];let path;try{path=decodeURIComponent(raw);}catch(_){throw Error('Invalid EPUB chapter path.');}
+    if(!path||/^[a-z][a-z0-9+.-]*:|^\/|[\\?\x00-\x1f]/i.test(path))throw Error('Unsupported EPUB chapter path.');
+    const parts=base.split('/').filter(Boolean);for(const piece of path.split('/')){if(piece==='.'||!piece)continue;if(piece==='..'){if(!parts.length)throw Error('EPUB chapter path escapes the archive.');parts.pop();}else parts.push(piece);}return parts.join('/');
   }
   async function epubToPdf(file) {
-    checkFile(file,['epub'],MAX_PDF);
-    const Zip=await getZip(),zip=await Zip.loadAsync(file);
-    const container=await zip.file('META-INF/container.xml')?.async('string');
-    if(!container) throw new Error('The EPUB package is missing its container.xml file.');
-    const rootPath=/<rootfile[^>]+full-path=["']([^"']+)["']/i.exec(container)?.[1];
-    if(!rootPath||!zip.file(rootPath)) throw new Error('Could not locate the EPUB package document.');
-    const opf=await zip.file(rootPath).async('string'),parser=new DOMParser(),doc=parser.parseFromString(opf,'application/xml');
-    if(doc.querySelector('parsererror')) throw new Error('The EPUB package document is not valid XML.');
-    const base=rootPath.includes('/')?rootPath.slice(0,rootPath.lastIndexOf('/')+1):'';
-    const items={};
-    Array.from(doc.getElementsByTagNameNS('*','item')).forEach(item=>items[item.getAttribute('id')]=item.getAttribute('href'));
-    const chapters=[];
-    Array.from(doc.getElementsByTagNameNS('*','itemref')).forEach(ref=>{const href=items[ref.getAttribute('idref')];if(href)chapters.push(href);});
-    if(!chapters.length) throw new Error('No readable chapters were listed in the EPUB spine.');
-    let text='';
-    for(const href of chapters){
-      const path=(base+href).replace(/\/\.\//g,'/');
-      const entry=zip.file(path); if(!entry) continue;
-      const xhtml=await entry.async('string'),html=parser.parseFromString(xhtml,'text/html');
-      html.querySelectorAll('script,style,nav').forEach(n=>n.remove());
-      text += Array.from(html.body.querySelectorAll('h1,h2,h3,h4,p,li,blockquote')).map(n=>n.textContent.trim()).filter(Boolean).join('\n')+'\n\n';
+    checkFile(file,['epub'],MAX_PDF);const zip=await openDocumentArchive(file);
+    const container=await readDocumentXml(zip,'META-INF/container.xml',MB);
+    const rootPath=container.getElementsByTagNameNS('*','rootfile')[0]?.getAttribute('full-path');
+    if(!rootPath)throw Error('Could not locate the EPUB package document.');
+    const opfPath=resolveEpubPath('',rootPath),doc=await readDocumentXml(zip,opfPath,2*MB),base=opfPath.includes('/')?opfPath.slice(0,opfPath.lastIndexOf('/')):'';
+    const items=new Map();for(const item of doc.getElementsByTagNameNS('*','item'))items.set(item.getAttribute('id'),item.getAttribute('href'));
+    const chapters=Array.from(doc.getElementsByTagNameNS('*','itemref'));if(!chapters.length||chapters.length>300)throw Error('EPUB spine must contain 1 to 300 chapters.');
+    const text=[];let length=0;
+    for(const [i,ref] of chapters.entries()){
+      const href=items.get(ref.getAttribute('idref'));if(!href)throw Error('EPUB spine references a missing manifest item.');
+      setStatus(`Reading EPUB chapter ${i+1} of ${chapters.length}…`);
+      const chapter=await readDocumentXml(zip,resolveEpubPath(base,href),4*MB),body=chapter.getElementsByTagNameNS('*','body')[0];if(!body)throw Error('EPUB chapter is missing its body.');
+      for(const node of Array.from(body.getElementsByTagName('*')))if(['script','style','nav'].includes(node.localName))node.remove();
+      const blocks=Array.from(body.getElementsByTagName('*')).filter(n=>/^(h[1-6]|p|li|blockquote|pre)$/i.test(n.localName)&&!Array.from(n.children).some(c=>/^(h[1-6]|p|li|blockquote|pre)$/i.test(c.localName)));
+      const value=(blocks.length?blocks.map(n=>n.textContent.trim()).filter(Boolean).join('\n'):body.textContent.trim());if((length+=value.length)>250000)throw Error('EPUB text exceeds 250,000 characters. Split the book into smaller parts.');text.push(value);
     }
-    if(!text.trim()) throw new Error('No readable chapter text was found in this EPUB.');
-    await textToPdf(text,file.name.replace(/\.epub$/i,'')||'EPUB document',$('pageSize').value);
+    if(!text.join('').trim())throw Error('No readable chapter text was found in this EPUB.');
+    await textToPdf(text.join('\n\n'),file.name.replace(/\.epub$/i,'')||'EPUB document',$('pageSize').value);
+    setStatus('Created a text-only raster PDF from the EPUB spine. Images and complex formatting are not retained.','success');
   }
-  async function renderPdfImages(file, format) {
-    const scale=Number($('renderScale')?.value||1.5),pdf=await openPdfJs(file,40),files=[];
+
+  // Sequential page processing bounds live canvas memory and preserves visible page geometry.
+  async function visitRasterPages(file, scale, visit) {
+    if(!Number.isFinite(scale)||scale<1||scale>2.5)throw Error('Use a render scale from 1 to 2.5.');
+    checkFile(file,['pdf'],MAX_PDF);
+    const header=new TextDecoder().decode(await file.slice(0,1024).arrayBuffer());
+    if(!/%PDF-[0-9]\.[0-9]/.test(header))throw Error('The file does not contain a valid PDF header.');
+    const pdf=await openPdfJs(file,40);let totalPixels=0,reduced=0;
     try {
       for(let i=1;i<=pdf.numPages;i++){
-        setStatus('Rendering page '+i+' of '+pdf.numPages+'…');
-        const {canvas}=await renderPdfPage(pdf,i,scale);
-        let blob,ext;
-        if(format==='svg'){
-          const png=await canvasBlob(canvas,'image/png'),b64=bytesToBase64(new Uint8Array(await png.arrayBuffer()));
-          const svg=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}"><image width="${canvas.width}" height="${canvas.height}" xlink:href="data:image/png;base64,${b64}"/></svg>`;
-          blob=new Blob([svg],{type:'image/svg+xml'});ext='svg';
-        } else if(format==='tiff'){blob=makeTiff(canvas);ext='tiff';}
-        else if(format==='bmp'){blob=canvasToBmp(canvas);ext='bmp';}
-        else {blob=await canvasBlob(canvas,'image/webp',.9);ext='webp';}
-        files.push({name:`page-${String(i).padStart(3,'0')}.${ext}`,data:blob});
-        cleanCanvas(canvas);
+        setStatus(`Rendering page ${i} of ${pdf.numPages}…`);
+        const page=await reportRead(pdf.getPage(i),'Page load');let canvas,task;
+        try {
+          const base=page.getViewport({scale:1});
+          if(![base.width,base.height].every(n=>Number.isFinite(n)&&n>0&&n<=14400))throw Error('Unsupported page dimensions.');
+          const safeScale=Math.min(scale,Math.sqrt(11500000/(base.width*base.height)),8191/base.width,8191/base.height);
+          if(safeScale<scale-0.000001)reduced++;
+          const viewport=page.getViewport({scale:safeScale}),w=Math.ceil(viewport.width),h=Math.ceil(viewport.height);
+          if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1||w>8192||h>8192||w*h>12000000||(totalPixels+=w*h)>60000000)throw Error('Pixel limit exceeded. Split the PDF or reduce render quality.');
+          canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+          const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Canvas rendering unavailable.');
+          task=page.render({canvasContext:ctx,viewport,background:'#ffffff'});
+          await reportDeadline(task.promise,30000,'Rendering page');
+          // Composite transparent pixels over white before dropping alpha or converting colour.
+          ctx.save();ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.restore();
+          setStatus(`Encoding page ${i} of ${pdf.numPages}…`);
+          await visit(canvas,base,i);
+        } finally {try{task?.cancel();}catch(_){} if(canvas)cleanCanvas(canvas);try{page.cleanup?.();}catch(_){} }
       }
-    } finally { await pdf.destroy(); }
-    if(files.length===1) download(files[0].data,files[0].name);
-    else await zipDownload(files, safeName(file.name)+'-'+format+'-pages.zip');
+    } finally {await closeReportPdf(pdf);}
+    return reduced;
+  }
+  async function rasterImageBlob(canvas,mime,quality){
+    const blob=await reportRead(canvasBlob(canvas,mime,quality),'Image encoding');
+    if(!blob.size||blob.type!==mime)throw Error('The browser could not encode '+mime.split('/')[1].toUpperCase()+'. Try another supported browser.');
+    return blob;
+  }
+  function reducedResolutionNote(count){return count?' Resolution was reduced on '+count+' large page(s) to fit the browser limits.':'';}
+  async function renderPdfImages(file, format) {
+    const scale=Number($('renderScale')?.value||1.5),files=[];let totalBytes=0;
+    const quality=Number($('webpQuality')?.value||90)/100;
+    if(format==='webp'&&(!Number.isFinite(quality)||quality<.1||quality>1))throw Error('Choose WebP quality between 10 and 100 percent.');
+    const reduced=await visitRasterPages(file,scale,async(canvas,base,i)=>{
+      let blob,ext=format;
+      if(format==='svg'){
+        const png=await rasterImageBlob(canvas,'image/png');
+        if(png.size>40*MB)throw Error('SVG image exceeds the browser output limit.');
+        const b64=bytesToBase64(new Uint8Array(await png.arrayBuffer()));
+        const svg=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}"><image width="${canvas.width}" height="${canvas.height}" xlink:href="data:image/png;base64,${b64}"/></svg>`;
+        blob=new Blob([svg],{type:'image/svg+xml'});
+      }else if(format==='tiff')blob=makeTiff(canvas);
+      else if(format==='bmp')blob=canvasToBmp(canvas);
+      else if(format==='webp'){
+        blob=await rasterImageBlob(canvas,'image/webp',quality);
+        const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+        if(bytes.length<12||String.fromCharCode(...bytes.slice(0,4))!=='RIFF'||String.fromCharCode(...bytes.slice(8,12))!=='WEBP')throw Error('Invalid WebP output.');
+      }else throw Error('Unsupported image format.');
+      if(!blob.size||(totalBytes+=blob.size)>60*MB)throw Error('Image output exceeds 60 MB. Split the PDF or reduce render quality.');
+      files.push({name:`page-${String(i).padStart(3,'0')}.${ext}`,data:blob});
+    });
+    if(files.length===1)download(files[0].data,files[0].name);
+    else {
+      setStatus('Preparing image archive…');
+      const Zip=await getZip(),zip=new Zip();
+      for(const item of files)zip.file(item.name,item.data);
+      const blob=await reportDeadline(zip.generateAsync({type:'blob',compression:['bmp','tiff'].includes(format)?'DEFLATE':'STORE',compressionOptions:{level:3}}),30000,'Creating ZIP');
+      if(blob.size>61*MB)throw Error('ZIP output exceeds the browser limit.');
+      download(blob,safeName(file.name)+'-'+format+'-pages.zip');
+    }
+    setStatus('Created '+files.length+' '+format.toUpperCase()+' image(s).'+reducedResolutionNote(reduced),'success');
   }
   async function rasterPdf(file, mode) {
+    if(!$('confirmRasterColor').checked)throw Error('Confirm that the output is image-only before continuing.');
     const scale=Number($('renderScale')?.value||1.5),threshold=Number($('threshold')?.value||160);
-    const canvases=await renderPdfCanvases(file,scale,(canvas)=>{
-      if(mode==='background') return;
+    if(mode==='bw'&&(!Number.isInteger(threshold)||threshold<1||threshold>254))throw Error('Choose a threshold between 1 and 254.');
+    const lib=await getPdfLib(),doc=await lib.PDFDocument.create();let totalBytes=0;
+    const reduced=await visitRasterPages(file,scale,async(canvas,base)=>{
       const ctx=canvas.getContext('2d',{willReadFrequently:true}),img=ctx.getImageData(0,0,canvas.width,canvas.height),d=img.data;
       for(let i=0;i<d.length;i+=4){
         const gray=Math.round(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2]);
@@ -1031,84 +1114,175 @@
         d[i]=d[i+1]=d[i+2]=value;d[i+3]=255;
       }
       ctx.putImageData(img,0,0);
+      const blob=await rasterImageBlob(canvas,'image/png');
+      if((totalBytes+=blob.size)>60*MB)throw Error('Image output exceeds 60 MB. Split the PDF or reduce render quality.');
+      const image=await reportRead(doc.embedPng(new Uint8Array(await blob.arrayBuffer())),'Embedding page image');
+      doc.addPage([base.width,base.height]).drawImage(image,{x:0,y:0,width:base.width,height:base.height});
     });
-    await canvasesToPdf(canvases,file.name.replace(/\.pdf$/i,'')+'-'+(mode==='bw'?'black-white':mode)+'.pdf');
+    setStatus('Saving image-only PDF…');
+    const bytes=await reportDeadline(doc.save(),30000,'Saving PDF');
+    if(!bytes.length||bytes.length>60*MB)throw Error('PDF output is empty or exceeds 60 MB.');
+    download(new Blob([bytes],{type:'application/pdf'}),safeName(file.name)+'-'+(mode==='bw'?'black-white':'gray')+'.pdf');
+    setStatus('Created an image-only PDF. Keep your original and review the output.'+reducedResolutionNote(reduced),'success');
   }
   async function changePdfBackground(file) {
-    const color=$('bgColor').value,scale=Number($('renderScale').value);
-    const canvases=await renderPdfCanvases(file,scale,(canvas)=>{
-      const ctx=canvas.getContext('2d'),img=ctx.getImageData(0,0,canvas.width,canvas.height),d=img.data,[r,g,b]=rgbFromHex(color);
-      // Blend the selected page colour into pixels that are close to white.
-      for(let i=0;i<d.length;i+=4){
-        if(d[i]>245&&d[i+1]>245&&d[i+2]>245){d[i]=r;d[i+1]=g;d[i+2]=b;}
+    if(!$('confirmRasterBackground').checked)throw Error('Confirm that the output is image-only before continuing.');
+    const scale=Number($('renderScale').value),[r,g,b]=rgbFromHex($('bgColor').value);
+    const lib=await getPdfLib(),doc=await lib.PDFDocument.create(),pdf=await openPdfJs(file,50);
+    let totalPixels=0,totalBytes=0;
+    try {
+      for(let i=1;i<=pdf.numPages;i++){
+        setStatus(`Recolouring page ${i} of ${pdf.numPages}…`);
+        const page=await reportRead(pdf.getPage(i),'Page load');let canvas,task;
+        try {
+          const base=page.getViewport({scale:1});
+          if(!Number.isFinite(base.width)||!Number.isFinite(base.height)||base.width<=0||base.height<=0||base.width>14400||base.height>14400)throw Error('Unsupported page dimensions.');
+          const safeScale=Math.min(scale,Math.sqrt(12000000/(base.width*base.height)),8192/base.width,8192/base.height);
+          const viewport=page.getViewport({scale:safeScale});
+          const w=Math.ceil(viewport.width),h=Math.ceil(viewport.height);
+          if(w<1||h<1||(totalPixels+=w*h)>60000000)throw Error('Pixel limit exceeded. Split the PDF or reduce render quality.');
+          canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+          const ctx=canvas.getContext('2d',{willReadFrequently:true});
+          task=page.render({canvasContext:ctx,viewport,background:'#ffffff'});
+          await reportDeadline(task.promise,30000,'Rendering page');
+          const img=ctx.getImageData(0,0,w,h),d=img.data;
+          for(let k=0;k<d.length;k+=4)if(d[k]>245&&d[k+1]>245&&d[k+2]>245){d[k]=r;d[k+1]=g;d[k+2]=b;}
+          ctx.putImageData(img,0,0);
+          const blob=await reportRead(canvasBlob(canvas,'image/png'),'PNG encoding');
+          if((totalBytes+=blob.size)>60*MB)throw Error('Image output limit exceeded. Reduce render quality or split the PDF.');
+          const image=await doc.embedPng(new Uint8Array(await blob.arrayBuffer()));
+          doc.addPage([base.width,base.height]).drawImage(image,{x:0,y:0,width:base.width,height:base.height});
+        } finally {try{task?.cancel();}catch(_){} if(canvas)cleanCanvas(canvas);page.cleanup?.();}
       }
-      ctx.putImageData(img,0,0);
-    });
-    await canvasesToPdf(canvases,file.name.replace(/\.pdf$/i,'')+'-background.pdf');
+    } finally {await closeReportPdf(pdf);}
+    const bytes=await doc.save();if(bytes.length>60*MB)throw Error('PDF output exceeds 60 MB. Reduce render quality or split the PDF.');
+    download(new Blob([bytes],{type:'application/pdf'}),file.name.replace(/\.pdf$/i,'')+'-background.pdf');
+    setStatus('Created an image-only PDF copy. Check pale graphics and text before sharing.','success');
   }
   async function flattenPdf(file) {
-    const canvases=await renderPdfCanvases(file,1.5,null,35);
-    await canvasesToPdf(canvases,file.name.replace(/\.pdf$/i,'')+'-flattened.pdf');
+    if(!$('confirmFlatten').checked)throw Error('Confirm that the output is image-only before continuing.');
+    const scale=Number($('renderScale').value);
+    if(!Number.isFinite(scale)||scale<1||scale>2.5)throw Error('Use a render scale from 1 to 2.5.');
+    const lib=await getPdfLib(),doc=await lib.PDFDocument.create(),pdf=await openPdfJs(file,35);
+    let totalPixels=0,totalBytes=0;
+    try {
+      for(let i=1;i<=pdf.numPages;i++){
+        setStatus(`Flattening page ${i} of ${pdf.numPages}…`);
+        const page=await reportRead(pdf.getPage(i),'Page load');let canvas,task;
+        try{
+          const base=page.getViewport({scale:1});
+          if(![base.width,base.height].every(n=>Number.isFinite(n)&&n>0&&n<=14400))throw Error('Unsupported page dimensions.');
+          const safeScale=Math.min(scale,Math.sqrt(12000000/(base.width*base.height)),8192/base.width,8192/base.height);
+          const viewport=page.getViewport({scale:safeScale}),w=Math.ceil(viewport.width),h=Math.ceil(viewport.height);
+          if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1||w>8192||h>8192||(totalPixels+=w*h)>60000000)throw Error('Pixel limit exceeded. Split the PDF or reduce render quality.');
+          canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+          const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas rendering unavailable.');
+          task=page.render({canvasContext:ctx,viewport,background:'#ffffff'});
+          await reportDeadline(task.promise,30000,'Rendering page');
+          const blob=await reportRead(canvasBlob(canvas,'image/png'),'PNG encoding');
+          if((totalBytes+=blob.size)>60*MB)throw Error('Image output limit exceeded. Split the PDF or reduce render quality.');
+          const image=await reportRead(doc.embedPng(new Uint8Array(await blob.arrayBuffer())),'Embedding page image');
+          doc.addPage([base.width,base.height]).drawImage(image,{x:0,y:0,width:base.width,height:base.height});
+        } finally {try{task?.cancel();}catch(_){} if(canvas)cleanCanvas(canvas);page.cleanup?.();}
+      }
+    } finally {await closeReportPdf(pdf);}
+    const bytes=await reportDeadline(doc.save(),30000,'Saving PDF');
+    if(bytes.length>60*MB)throw Error('PDF output exceeds 60 MB. Split the PDF or reduce render quality.');
+    download(new Blob([bytes],{type:'application/pdf'}),safeName(file.name)+'-flattened.pdf');
+    setStatus('Created an image-only PDF. Keep your original and check the output.','success');
   }
   async function makeNup(file, booklet) {
-    checkFile(file,['pdf'],MAX_PDF);const lib=await getPdfLib(),source=await lib.PDFDocument.load(await file.arrayBuffer()),pages=source.getPages();
+    checkFile(file,['pdf'],MAX_PDF);const lib=await getPdfLib(),source=await reportDeadline(lib.PDFDocument.load(await file.arrayBuffer()),30000,'Opening PDF'),pages=source.getPages();
     if(!pages.length||pages.length>200) throw new Error('Use a PDF with 1 to 200 pages.');
-    const outputDoc=await lib.PDFDocument.create(),a4=$('pageSize')?.value!=='letter',paper=booklet?(a4?[841.89,595.28]:[792,612]):(a4?[595.28,841.89]:[612,792]);
-    const pageRefs=pages.map(p=>p.ref);
-    const embedded=await source.embedPages(pages);
+    const size=$('pageSize').value,count=booklet?2:Number($('pagesPerSheet').value);
+    if(!['a4','letter'].includes(size)||![2,4,6,9,16].includes(count))throw Error('Choose a supported paper size and page layout.');
+    const outputDoc=await lib.PDFDocument.create(),a4=size==='a4',paper=booklet?(a4?[841.89,595.28]:[792,612]):(a4?[595.28,841.89]:[612,792]);
+    const boxes=pages.map(visiblePageBox);
+    // Embed in the OUTPUT context. Crop to the source visible page box.
+    const embedded=await reportDeadline(outputDoc.embedPages(pages,boxes.map(b=>({left:b.x,bottom:b.y,right:b.x+b.width,top:b.y+b.height}))),30000,'Embedding PDF pages');
+    function place(sheet,index,left,bottom,cellW,cellH,pad){
+      if(index>=embedded.length)return;
+      const b=boxes[index],emb=embedded[index],scale=Math.min((cellW-2*pad)/b.viewWidth,(cellH-2*pad)/b.viewHeight);
+      const w=b.width*scale,h=b.height*scale;
+      let x=left+(cellW-b.viewWidth*scale)/2,y=bottom+(cellH-b.viewHeight*scale)/2;
+      if(b.rotation===90)y+=w;
+      if(b.rotation===180){x+=w;y+=h;}
+      if(b.rotation===270)x+=h;
+      sheet.drawPage(emb,{x,y,width:w,height:h,rotate:lib.degrees(-b.rotation)});
+    }
     if(booklet){
-      const total=Math.ceil(pages.length/4)*4,order=[];
-      for(let s=0;s<total/4;s++){order.push([total-1-s*2,s*2]);order.push([s*2+1,total-2-s*2]);}
-      for(const pair of order){
-        const sheet=outputDoc.addPage(paper),half=paper[0]/2;
-        pair.forEach((index,side)=>{
-          if(index>=embedded.length)return;
-          const emb=embedded[index],scale=Math.min((half-24)/emb.width,(paper[1]-24)/emb.height);
-          const w=emb.width*scale,h=emb.height*scale,x=side*half+(half-w)/2,y=(paper[1]-h)/2;
-          sheet.drawPage(emb,{x,y,width:w,height:h});
-        });
+      const total=Math.ceil(pages.length/4)*4;
+      for(let s=0;s<total/4;s++){
+        for(const pair of [[total-1-s*2,s*2],[s*2+1,total-2-s*2]]){
+          const sheet=outputDoc.addPage(paper),half=paper[0]/2;
+          pair.forEach((index,side)=>place(sheet,index,side*half,0,half,paper[1],12));
+        }
+        setStatus(`Preparing booklet sheet ${s+1} of ${total/4}…`);
       }
-    } else {
-      const count=Number($('pagesPerSheet').value),cols=count===2?2:count===4?2:count===6?2:count===9?3:4,rows=Math.ceil(count/cols);
-      const margin=24,cellW=(paper[0]-margin*2)/cols,cellH=(paper[1]-margin*2)/rows;
+    }else{
+      const cols=count===2?2:count===4?2:count===6?2:count===9?3:4,rows=Math.ceil(count/cols),margin=24,cellW=(paper[0]-margin*2)/cols,cellH=(paper[1]-margin*2)/rows;
       for(let start=0;start<embedded.length;start+=count){
         const sheet=outputDoc.addPage(paper);
-        for(let k=0;k<count&&start+k<embedded.length;k++){
-          const emb=embedded[start+k],col=k%cols,row=Math.floor(k/cols),scale=Math.min((cellW-12)/emb.width,(cellH-12)/emb.height);
-          const w=emb.width*scale,h=emb.height*scale,x=margin+col*cellW+(cellW-w)/2,y=paper[1]-margin-(row+1)*cellH+(cellH-h)/2;
-          sheet.drawPage(emb,{x,y,width:w,height:h});
-        }
+        for(let k=0;k<count&&start+k<embedded.length;k++)place(sheet,start+k,margin+(k%cols)*cellW,paper[1]-margin-(Math.floor(k/cols)+1)*cellH,cellW,cellH,6);
+        setStatus(`Preparing output page ${Math.floor(start/count)+1} of ${Math.ceil(embedded.length/count)}…`);
       }
     }
-    const bytes=await outputDoc.save();download(new Blob([bytes],{type:'application/pdf'}),file.name.replace(/\.pdf$/i,'')+(booklet?'-booklet':'-n-up')+'.pdf');
+    const bytes=await reportDeadline(outputDoc.save(),30000,'Saving PDF');
+    if(bytes.length>60*MB)throw Error('PDF output exceeds 60 MB. Split the source PDF.');
+    download(new Blob([bytes],{type:'application/pdf'}),safeName(file.name)+(booklet?'-booklet':'-n-up')+'.pdf');
+  }
+  function visiblePageBox(page) {
+    const c=page.getCropBox(),m=page.getMediaBox();
+    const x=Math.max(c.x,m.x),y=Math.max(c.y,m.y),width=Math.min(c.x+c.width,m.x+m.width)-x,height=Math.min(c.y+c.height,m.y+m.height)-y;
+    const rotation=((page.getRotation().angle%360)+360)%360;
+    if(![x,y,width,height].every(Number.isFinite)||width<=0||height<=0||![0,90,180,270].includes(rotation))throw Error('Unsupported page geometry.');
+    return {x,y,width,height,rotation,viewWidth:rotation%180?height:width,viewHeight:rotation%180?width:height};
+  }
+  function visualPagePoint(b,x,y) {
+    if(b.rotation===90)return {x:b.x+b.width-y,y:b.y+x};
+    if(b.rotation===180)return {x:b.x+b.width-x,y:b.y+b.height-y};
+    if(b.rotation===270)return {x:b.x+y,y:b.y+b.height-x};
+    return {x:b.x+x,y:b.y+y};
   }
   async function addHeaderFooter(file) {
     checkFile(file,['pdf'],MAX_PDF);const lib=await getPdfLib(),doc=await lib.PDFDocument.load(await file.arrayBuffer()),font=await doc.embedFont(lib.StandardFonts.Helvetica);
-    const header=$('headerText').value,footer=$('footerText').value,size=Number($('fontSize').value),pages=doc.getPages().length;
-    if(/[^\x20-\x7e]/.test(header+footer))throw new Error('This preview uses a standard Latin PDF font. Use basic English letters and punctuation in header and footer text.');
-    doc.getPages().forEach((page,index)=>{
-      const {width,height}=page.getSize(),vars=s=>s.replace(/\{page\}/g,String(index+1)).replace(/\{pages\}/g,String(pages));
-      if(header){const text=vars(header);page.drawText(text,{x:36,y:height-30,size,font,color:lib.rgb(.15,.15,.15),maxWidth:width-72});}
-      if(footer){const text=vars(footer),w=font.widthOfTextAtSize(text,size);page.drawText(text,{x:(width-w)/2,y:18,size,font,color:lib.rgb(.15,.15,.15)});}
+    const header=$('headerText').value.trim(),footer=$('footerText').value.trim(),size=Number($('fontSize').value),pages=doc.getPages();
+    if(!header&&!footer)throw Error('Enter header or footer text.');
+    if(header.length>500||footer.length>500)throw Error('Use up to 500 characters per header or footer.');
+    if(!Number.isFinite(size)||size<6||size>24)throw Error('Use a font size from 6 to 24 points.');
+    if(/[^\x20-\x7e]/.test(header+footer))throw new Error('This tool uses a standard Latin PDF font. Use basic English letters and punctuation.');
+    if(!pages.length||pages.length>500)throw Error('Use a PDF with 1 to 500 pages.');
+    const plans=pages.map((page,index)=>{
+      const b=visiblePageBox(page),vars=s=>s.replace(/\{page\}/g,String(index+1)).replace(/\{pages\}/g,String(pages.length));
+      const h=vars(header),f=vars(footer),hw=font.widthOfTextAtSize(h,size),fw=font.widthOfTextAtSize(f,size);
+      const margin=18;
+      if(b.viewWidth<2*margin+Math.max(hw,fw)||b.viewHeight<2*margin+size*(h&&f?2:1)+4)throw Error(`Header or footer does not fit page ${index+1}. Shorten the text or reduce font size.`);
+      return {page,b,h,f,fw,margin};
     });
+    for(const {page,b,h,f,fw,margin} of plans){
+      const opts={size,font,color:lib.rgb(.15,.15,.15),rotate:lib.degrees(b.rotation)};
+      if(h)page.drawText(h,{...opts,...visualPagePoint(b,margin,b.viewHeight-margin-size)});
+      if(f)page.drawText(f,{...opts,...visualPagePoint(b,(b.viewWidth-fw)/2,margin)});
+    }
     download(new Blob([await doc.save()],{type:'application/pdf'}),file.name.replace(/\.pdf$/i,'')+'-header-footer.pdf');
   }
   async function addPageBorder(file) {
     checkFile(file,['pdf'],MAX_PDF);const lib=await getPdfLib(),doc=await lib.PDFDocument.load(await file.arrayBuffer()),[r,g,b]=rgbFromHex($('borderColor').value);
-    const width=Number($('borderWidth').value),margin=Number($('borderMargin').value);
-    doc.getPages().forEach(page=>{
-      const {width:w,height:h}=page.getSize();
-      if(w<=margin*2||h<=margin*2) return;
-      page.drawRectangle({x:margin,y:margin,width:w-margin*2,height:h-margin*2,borderColor:lib.rgb(r/255,g/255,b/255),borderWidth:width,color:lib.rgb(1,1,1),opacity:0,borderOpacity:1});
-    });
+    const width=Number($('borderWidth').value),margin=Number($('borderMargin').value),inset=margin+width/2,pages=doc.getPages();
+    if(!Number.isFinite(width)||width<.5||width>12||!Number.isFinite(margin)||margin<0||margin>100)throw Error('Check border width and margin.');
+    if(!pages.length||pages.length>500)throw Error('Use a PDF with 1 to 500 pages.');
+    const boxes=pages.map((page,index)=>{const box=visiblePageBox(page);if(box.width<=2*margin+2*width||box.height<=2*margin+2*width)throw Error(`Border does not fit page ${index+1}. Reduce the margin or width.`);return box;});
+    pages.forEach((page,i)=>{const b=boxes[i];page.drawRectangle({x:b.x+inset,y:b.y+inset,width:b.width-2*inset,height:b.height-2*inset,borderColor:lib.rgb(r/255,g/255,b/255),borderWidth:width,borderOpacity:1});});
     download(new Blob([await doc.save()],{type:'application/pdf'}),file.name.replace(/\.pdf$/i,'')+'-border.pdf');
   }
   async function editPageLabels(file) {
     checkFile(file,['pdf'],MAX_PDF);const lib=await getPdfLib(),doc=await lib.PDFDocument.load(await file.arrayBuffer()),pages=doc.getPages();
     const start=Number($('startPage').value),num=Number($('startNumber').value),style=$('labelStyle').value,prefix=$('labelPrefix').value;
-    if(start<1||start>pages.length)throw new Error('Start page must be within this PDF.');
+    if(!Number.isInteger(start)||start<1||start>pages.length)throw new Error('Start page must be within this PDF.');
+    if(!Number.isInteger(num)||num<1||num>9999||!['D','R','r','A','a'].includes(style)||prefix.length>200)throw Error('Check the numbering style, starting number and prefix.');
+    if(doc.catalog.has(lib.PDFName.of('PageLabels'))&&!$('replacePageLabels').checked)throw Error('This PDF already has page labels. Confirm replacement to continue.');
     const ctx=doc.context,defaultLabel=ctx.obj({S:lib.PDFName.of('D'),St:lib.PDFNumber.of(1)}),target={S:lib.PDFName.of(style),St:lib.PDFNumber.of(num)};
-    if(prefix)target.P=lib.PDFString.of(prefix);
+    if(prefix)target.P=lib.PDFHexString.fromText(prefix);
     const nums=start===1?ctx.obj([lib.PDFNumber.of(0),ctx.obj(target)]):ctx.obj([lib.PDFNumber.of(0),defaultLabel,lib.PDFNumber.of(start-1),ctx.obj(target)]);
     const tree=ctx.register(ctx.obj({Nums:nums}));
     doc.catalog.set(lib.PDFName.of('PageLabels'),tree);
@@ -1117,14 +1291,18 @@
   async function editBookmarks(file) {
     checkFile(file,['pdf'],MAX_PDF);const lib=await getPdfLib(),doc=await lib.PDFDocument.load(await file.arrayBuffer()),pages=doc.getPages();
     const lines=$('bookmarkTitles').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),pageText=$('bookmarkPages').value.trim();
-    let pageNumbers=pageText?parsePageRanges(pageText,pages.length):lines.map((_,i)=>i);
+    if(!lines.length||lines.length>500||lines.some(title=>title.length>300)||pageText.length>4000)throw Error('Use 1–500 bookmark titles, up to 300 characters each.');
+    if(doc.catalog.has(lib.PDFName.of('Outlines'))&&!$('replaceBookmarks').checked)throw Error('This PDF already has bookmarks. Confirm replacement to continue.');
+    // Limit range expansion to the number of titles to avoid huge allocations.
+    const pageNumbers=[];
+    if(pageText){for(const part of pageText.split(',')){const m=/^(\d+)(?:\s*-\s*(\d+))?$/.exec(part.trim());if(!m)throw Error('Use page numbers or ranges such as 2, 4-6.');const a=Number(m[1]),b=Number(m[2]||m[1]);if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<1||b<a||b>pages.length)throw Error('Every bookmark page must be within this PDF.');if(pageNumbers.length+b-a+1>lines.length)throw Error('Provide one page number for each bookmark title.');for(let n=a;n<=b;n++)pageNumbers.push(n-1);}}else lines.forEach((_,i)=>pageNumbers.push(i));
     if(pageNumbers.length!==lines.length)throw new Error('Provide one page number for each non-empty bookmark title, or leave page numbers blank.');
     const items=lines.map((title,i)=>({title,page:pageNumbers[i]}));
     if(items.some(item=>item.page<0||item.page>=pages.length))throw new Error('Every bookmark page must be within this PDF.');
     if(!items.length)throw new Error('Enter at least one bookmark title.');
     const ctx=doc.context,rootDict=ctx.obj({Type:lib.PDFName.of('Outlines')}),rootRef=ctx.register(rootDict),refs=[];
     items.forEach(item=>{
-      const dict=ctx.obj({Title:lib.PDFString.of(item.title),Parent:rootRef,Dest:ctx.obj([pages[item.page].ref,lib.PDFName.of('Fit')])});
+      const dict=ctx.obj({Title:lib.PDFHexString.fromText(item.title),Parent:rootRef,Dest:ctx.obj([pages[item.page].ref,lib.PDFName.of('Fit')])});
       refs.push(ctx.register(dict));
     });
     refs.forEach((ref,i)=>{
@@ -1175,30 +1353,40 @@
   }
 
   async function extractPdfAttachments(file) {
-    const pdf=await openPdfJs(file,100);
+    const pdf=await openPdfJs(file,100);let files=[];
     try {
-      const attachments=await pdf.getAttachments();
-      if(!attachments||!Object.keys(attachments).length) throw new Error('No embedded file attachments were found in this PDF.');
-      const files=[];
-      Object.entries(attachments).forEach(([key,item],i)=>{
-        const name=item.filename||item.name||('attachment-'+(i+1));
-        files.push({name,data:new Uint8Array(item.content)});
-      });
-      if (files.reduce((total,item)=>total+item.data.byteLength,0)>50*MB) throw new Error('Embedded attachments exceed the 50 MB export limit.');
+      const attachments=await reportRead(pdf.getAttachments(),'Reading embedded attachments');
+      if(!attachments||!Object.keys(attachments).length)throw Error('No embedded file attachments were found in this PDF.');
+      const entries=Object.entries(attachments);
+      if(entries.length>200)throw Error('This tool supports up to 200 embedded attachments.');
+      let total=0;
+      for(const [key,item] of entries){
+        if(!item||!(item.content instanceof Uint8Array))throw Error('An embedded attachment has unavailable or invalid file data.');
+        if((total+=item.content.byteLength)>50*MB)throw Error('Embedded attachments exceed the 50 MB export limit.');
+        files.push({name:item.filename||item.name||key||'attachment-'+(files.length+1),data:item.content});
+      }
+      setStatus(`Packaging ${files.length} attachment(s)…`);
       await zipDownload(files,safeName(file.name)+'-attachments.zip');
-      setStatus('Extracted '+files.length+' attachment(s). Review each file before opening it.','success');
-    } finally { await pdf.destroy(); }
+      setStatus(`Created an archive of ${files.length} attachment(s). Review each file before opening it.`,'success');
+    } finally {await closeReportPdf(pdf);}
   }
   async function addPdfAttachments(file, extras) {
     checkFile(file,['pdf'],MAX_PDF);
-    const lib=await getPdfLib(),doc=await lib.PDFDocument.load(await file.arrayBuffer());
-    if(!extras.length) throw new Error('Choose at least one attachment file.');
-    if(extras.reduce((sum,item)=>sum+item.size,0)>50*MB) throw new Error('Keep the combined attachment size under 50 MB.');
-    for(const item of extras) {
-      if(item.size>20*MB) throw new Error(item.name+' is larger than 20 MB.');
-      await doc.attach(await item.arrayBuffer(),item.name,{mimeType:item.type||'application/octet-stream',description:'Added with WordToPDF'});
+    if(!extras.length||extras.length>200)throw Error('Choose 1 to 200 attachment files.');
+    if(extras.reduce((sum,item)=>sum+item.size,0)>50*MB)throw Error('Keep the combined attachment size under 50 MB.');
+    if(extras.some(item=>item.size>20*MB))throw Error('Each attachment must be 20 MB or smaller.');
+    const names=uniqueArchiveNames(extras.map(item=>({name:item.name,item})));
+    const lib=await getPdfLib(),doc=await reportDeadline(lib.PDFDocument.load(await file.arrayBuffer()),30000,'Opening PDF');
+    // Refuse existing embedded-file trees rather than risk silent name collisions or replacement.
+    const nameTree=doc.catalog.lookupMaybe(lib.PDFName.of('Names'),lib.PDFDict);
+    if(nameTree?.has(lib.PDFName.of('EmbeddedFiles')))throw Error('This PDF already contains embedded attachments. Use a copy without existing attachments to avoid replacing them.');
+    for(let i=0;i<names.length;i++){
+      const {name,item}=names[i];setStatus(`Attaching file ${i+1} of ${names.length}…`);
+      await reportRead(doc.attach(await item.arrayBuffer(),name,{mimeType:item.type||'application/octet-stream',description:'Added with WordToPDF'}),'Embedding attachment');
     }
-    download(new Blob([await doc.save()],{type:'application/pdf'}),file.name.replace(/\.pdf$/i,'')+'-with-attachments.pdf');
+    const bytes=await reportDeadline(doc.save(),30000,'Saving PDF');
+    if(bytes.length>100*MB)throw Error('PDF output exceeds 100 MB. Use fewer attachments.');
+    download(new Blob([bytes],{type:'application/pdf'}),safeName(file.name)+'-with-attachments.pdf');
   }
   async function extractPdfLinks(file) {
     const pdf=await openPdfJs(file,100),rows=[['Page','Link text','URL','Annotation type']];
@@ -1244,170 +1432,302 @@
     textDownload(csvToText(rows),file.name.replace(/\.pdf$/i,'')+'-link-check.csv','text/csv;charset=utf-8');
     setStatus('Checked '+unique.length+' URL(s) locally. No destination was contacted; reachability is not verified.','success');
   }
+  function reportDeadline(promise, ms, label) {
+    let timer;
+    return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+' timed out. Try a smaller PDF.')),ms);})]).finally(()=>clearTimeout(timer));
+  }
+  async function closeReportPdf(pdf) { try { await reportDeadline(Promise.resolve(pdf.destroy()),5000,'PDF cleanup'); } catch(_) {} }
+  function reportRead(promise,label) { return reportDeadline(promise,15000,label); }
+  function reportText(value) { return String(value??'').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,' ').slice(0,1000); }
+  function reportItems(content) {
+    const items=content.items.filter(x=>typeof x.str==='string'&&x.str.trim());
+    if(items.length>30000)throw Error('Too many text items on one page. Split the PDF into smaller sections.');
+    return items;
+  }
+  function reportFlag(value) { return value===true?'Yes':value===false?'No':'Unknown'; }
+  function reportValue(value) { return value==null?'Unknown':Array.isArray(value)?value.map(v=>String(v??'')).join('; '):typeof value==='object'?'[Complex value not exported]':String(value); }
+  function finishReport(text,file,suffix,mime) {
+    setOutput(text);textDownload(text,safeName(file.name)+suffix,mime);
+    setStatus('Report created. Review the findings and limitations before using or sharing it.','success');
+  }
   async function inspectFormFields(file) {
-    const pdf=await openPdfJs(file,100),rows=[['Field name','Field type','Value','Read-only','Required']];
+    const pdf=await openPdfJs(file,100),include=$('includeFieldValues').checked;
+    const rows=[['Field name','Field type','Value','Read-only','Required','Source']];
+    let reportChars=0;
+    function appendField(row){reportChars+=row.reduce((sum,v)=>sum+String(v??'').length,0);if(reportChars>2000000)throw Error('The field report exceeds 2 million characters. Inspect a smaller PDF or omit field values.');rows.push(row);}
     try {
-      let fields={};
-      if(typeof pdf.getFieldObjects==='function') fields=await pdf.getFieldObjects()||{};
-      if(Object.keys(fields).length){
-        Object.entries(fields).forEach(([name,list])=>(list||[]).forEach(field=>{
-          rows.push([name,field.type||field.fieldType||'Unknown',Array.isArray(field.value)?field.value.join('; '):field.value??'',field.readOnly?'Yes':'No',field.required?'Yes':'No']);
-        }));
+      if(pdf.isPureXfa)throw Error('XFA-only forms are not supported by this inspector.');
+      setStatus('Inspecting form fields…');
+      const fields=typeof pdf.getFieldObjects==='function'?await reportRead(pdf.getFieldObjects(),'Form field inspection'):null;
+      if(fields&&Object.keys(fields).length){
+        for(const [name,list] of Object.entries(fields))for(const field of (Array.isArray(list)?list:[])){
+          if(!field)continue;
+          if(rows.length>10000)throw Error('This report supports up to 10,000 field entries.');
+          const type=field.type||field.fieldType||'Unknown';
+          const privateValue=field.password===true||field.isPassword===true||/^(signature|sig|password)$/i.test(type);
+          appendField([name,type,!include||privateValue?'[Omitted]':reportValue(field.value),reportFlag(field.readOnly),reportFlag(field.required),'PDF reader']);
+        }
       } else {
-        const lib=await getPdfLib(),doc=await lib.PDFDocument.load(await file.arrayBuffer()),form=doc.getForm();
-        form.getFields().forEach(field=>rows.push([field.getName(),field.constructor.name,'','','']));
+        const lib=await getPdfLib(),doc=await reportRead(lib.PDFDocument.load(await file.arrayBuffer()),'Form fallback'),form=doc.getForm();
+        if(typeof form.hasXFA==='function'&&form.hasXFA())throw Error('XFA forms are not inspected by this fallback.');
+        const list=form.getFields();if(list.length>10000)throw Error('This report supports up to 10,000 field entries.');
+        for(const field of list)appendField([field.getName(),field.constructor.name,include?'Unknown (fallback)':'[Omitted]',reportFlag(typeof field.isReadOnly==='function'?field.isReadOnly():undefined),reportFlag(typeof field.isRequired==='function'?field.isRequired():undefined),'AcroForm fallback']);
       }
-    } finally { await pdf.destroy(); }
-    if(rows.length===1) throw new Error('No supported AcroForm fields were detected. XFA forms are not inspected.');
-    textDownload(csvToText(rows),file.name.replace(/\.pdf$/i,'')+'-form-fields.csv','text/csv;charset=utf-8');
+    } finally { await closeReportPdf(pdf); }
+    if(rows.length===1) throw Error('No supported AcroForm fields were detected. XFA forms are not inspected.');
+    finishReport(csvToText(rows),file,'-form-fields.csv','text/csv;charset=utf-8');
+  }
+  function textBaseline(item,viewport) {
+    const t=item.transform;
+    if(!t||t.length!==6||!Array.from(t).every(Number.isFinite))return null;
+    const p=viewport.convertToViewportPoint(t[4],t[5]);
+    const n=Math.hypot(t[0],t[1]);if(!n)return null;
+    const q=viewport.convertToViewportPoint(t[4]+t[0]/n,t[5]+t[1]/n);
+    return {x:p[0],y:p[1],dx:q[0]-p[0],dy:q[1]-p[1]};
   }
   async function readingOrderAudit(file) {
-    const pdf=await openPdfJs(file,80),report=[];
+    const pdf=await openPdfJs(file,80),report=['PDF reading order indicators','Visual baseline heuristic: horizontal left-to-right text only.',''];
     try {
       for(let i=1;i<=pdf.numPages;i++){
-        const page=await pdf.getPage(i),content=await page.getTextContent(),items=content.items.filter(x=>x.str&&x.str.trim());
-        if(!items.length){report.push(`Page ${i}: no selectable text detected.`);continue;}
-        const positions=items.map((item,index)=>({index,text:item.str,x:item.transform?.[4]||0,y:item.transform?.[5]||0}));
-        let inversions=0;
-        for(let j=1;j<positions.length;j++){
-          const a=positions[j-1],b=positions[j];
-          if(b.y>a.y+4 || (Math.abs(a.y-b.y)<3 && b.x<a.x-3)) inversions++;
-        }
-        const columns=new Set(positions.map(p=>Math.round(p.x/40))).size;
-        report.push(`Page ${i}: ${items.length} text items, ${inversions} possible reading-order jump(s), ${columns} approximate starting-position bands.`);
-        if(inversions) report.push('  Review: extracted text order may not match the visual reading order.');
+        setStatus(`Checking reading order: page ${i} of ${pdf.numPages}…`);
+        const page=await reportRead(pdf.getPage(i),'Page load'),content=await reportRead(page.getTextContent(),'Text extraction'),items=reportItems(content),viewport=page.getViewport({scale:1});
+        try {
+          if(!items.length){report.push(`Page ${i}: no selectable text detected; reading order not assessed.`);continue;}
+          let inversions=0,comparisons=0,skipped=0,previous=null;
+          for(const item of items){
+            const p=textBaseline(item,viewport);
+            if(!p||item.dir==='rtl'||item.dir==='ttb'||p.dx<=0||Math.abs(p.dy)>Math.abs(p.dx)*.15){skipped++;previous=null;continue;}
+            if(previous){comparisons++;if(p.y<previous.y-4||(Math.abs(p.y-previous.y)<3&&p.x<previous.x-3))inversions++;}
+            previous=p;
+          }
+          report.push(`Page ${i}: ${items.length} text items, ${comparisons} comparable transitions, ${skipped} skipped items, ${inversions} possible reading-order jump(s).`);
+          if(!comparisons)report.push('  Not assessed: insufficient comparable text.');
+          else if(inversions)report.push('  Review: extracted text order may differ from visual order.');
+          if(skipped)report.push('  Some text orientations or directions were not assessed.');
+        }finally{page.cleanup?.();}
       }
-    } finally { await pdf.destroy(); }
-    textDownload(report.join('\n')+'\n\nThis is a heuristic review, not a PDF/UA or accessibility certification.',file.name.replace(/\.pdf$/i,'')+'-reading-order-report.txt');
+    } finally { await closeReportPdf(pdf); }
+    report.push('','Multi-column layouts, tables, right-to-left and rotated text need manual review. Zero jumps does not establish correct reading order. This is not a PDF/UA or accessibility certification.');
+    finishReport(report.join('\n'),file,'-reading-order-report.txt');
   }
   async function accessibilityAudit(file) {
-    const pdf=await openPdfJs(file,80),lines=[],meta=await pdf.getMetadata().catch(()=>({info:{}})),info=meta.info||{};
+    const pdf=await openPdfJs(file,80),lines=['PDF accessibility indicators'];
     try {
-      lines.push('PDF accessibility indicators');
-      lines.push('Title metadata: '+(info.Title||'Not set'));
-      lines.push('Author metadata: '+(info.Author||'Not set'));
-      lines.push('Language metadata: '+(info.Language||'Not exposed by the PDF reader'));
-      lines.push('Tagged structure: will inspect page structure trees');
-      let tagged=0,empty=0,annotations=0;
+      let meta=null;try{meta=await reportRead(pdf.getMetadata(),'Metadata inspection');}catch(_){}
+      const info=meta?.info||{},language=info.Language||meta?.metadata?.get?.('dc:language');
+      lines.push('Title metadata: '+(reportText(info.Title)||(meta?'Not reported':'Unavailable')));
+      lines.push('Author metadata: '+(reportText(info.Author)||(meta?'Not reported':'Unavailable')));
+      lines.push('Language metadata: '+(reportText(language)||'Not exposed by the PDF reader; verify document language manually'));
+      let tagged=0,unknown=0,empty=0,links=0,widgets=0;
       for(let i=1;i<=pdf.numPages;i++){
-        const page=await pdf.getPage(i),text=await page.getTextContent(),tree=await page.getStructTree().catch(()=>null),ann=await page.getAnnotations({intent:'display'});
-        if(tree&&tree.children&&tree.children.length) tagged++;
-        if(!text.items.some(x=>x.str&&x.str.trim())) empty++;
-        annotations+=ann.length;
+        setStatus(`Checking accessibility: page ${i} of ${pdf.numPages}…`);
+        const page=await reportRead(pdf.getPage(i),'Page load');
+        try{
+          const items=reportItems(await reportRead(page.getTextContent(),'Text extraction'));
+          let tree=null,failed=false;
+          try{if(typeof page.getStructTree!=='function')failed=true;else tree=await reportRead(page.getStructTree(),'Structure inspection');}catch(_){failed=true;}
+          const ann=await reportRead(page.getAnnotations({intent:'display'}),'Annotation inspection');
+          const hasTree=!!tree?.children?.length;
+          if(failed)unknown++;else if(hasTree)tagged++;
+          if(!items.length)empty++;
+          const l=ann.filter(a=>a.subtype==='Link').length,w=ann.filter(a=>a.subtype==='Widget').length;links+=l;widgets+=w;
+          lines.push(`Page ${i}: selectable text ${items.length?'detected':'not detected'}; structure ${failed?'unknown':hasTree?'exposed':'not exposed'}; ${l} link(s), ${w} form widget(s).`);
+        }finally{page.cleanup?.();}
       }
-      lines.push(`Pages: ${pdf.numPages}`);
-      lines.push(`Pages with an exposed structure tree: ${tagged}`);
-      lines.push(`Pages without selectable text: ${empty}`);
-      lines.push(`Interactive annotations detected: ${annotations}`);
-      lines.push('');
-      lines.push('Review manually: document language, heading hierarchy, meaningful link text, alternative text for images, reading order, contrast, keyboard operation and form labels.');
-      lines.push('This checker reports selected indicators only. It does not certify PDF/UA, WCAG conformance or legal accessibility compliance.');
-    } finally { await pdf.destroy(); }
-    textDownload(lines.join('\n'),file.name.replace(/\.pdf$/i,'')+'-accessibility-report.txt');
+      lines.push(`Pages: ${pdf.numPages}`,`Pages with an exposed structure tree: ${tagged}`,`Pages with unknown structure status: ${unknown}`,`Pages without selectable text: ${empty}`,`Link annotations detected: ${links}`,`Form widgets detected: ${widgets}`,'','Review manually: document language, heading hierarchy, meaningful link text, alternative text, reading order, contrast, keyboard operation and form labels. Blank or decorative pages may legitimately have no selectable text.','These indicators do not certify PDF/UA, WCAG or legal accessibility compliance.');
+    } finally { await closeReportPdf(pdf); }
+    finishReport(lines.join('\n'),file,'-accessibility-report.txt');
+  }
+  // Geometry is a heuristic, not semantic table recognition. Infer columns per page
+  // from recurring left edges, and preserve blanks instead of shifting later cells.
+  function inferTableRows(items,viewport) {
+    const positioned=[];let skipped=0;
+    for(const item of items){
+      const t=item.transform,n=t&&Math.hypot(t[0],t[1]),w=Number(item.width);
+      if(!t||t.length!==6||!Array.from(t).every(Number.isFinite)||!n||!Number.isFinite(w)||w<=0||item.dir==='rtl'||item.dir==='ttb'){skipped++;continue;}
+      const a=viewport.convertToViewportPoint(t[4],t[5]),b=viewport.convertToViewportPoint(t[4]+t[0]/n*w,t[5]+t[1]/n*w);
+      if(![...a,...b].every(Number.isFinite)||b[0]<=a[0]||Math.abs(b[1]-a[1])>Math.max(1,Math.abs(b[0]-a[0])*.15)){skipped++;continue;}
+      positioned.push({text:item.str.trim(),x:a[0],y:a[1],right:b[0]});
+    }
+    const lines=[];
+    positioned.sort((a,b)=>a.y-b.y||a.x-b.x).forEach(item=>{
+      let line=lines[lines.length-1];
+      if(!line||Math.abs(line.y-item.y)>=3){line={y:item.y,items:[]};lines.push(line);}
+      line.items.push(item);
+    });
+    const candidates=[];
+    lines.forEach((line,index)=>{
+      const cells=[];let right=-Infinity;
+      for(const item of line.items.sort((a,b)=>a.x-b.x)){
+        if(!cells.length||item.x-right>12)cells.push({x:item.x,text:item.text});
+        else cells[cells.length-1].text+=' '+item.text;
+        right=Math.max(right,item.right);
+      }
+      if(cells.length>100)throw Error('A detected row has more than 100 cells. Extract fewer pages.');
+      if(cells.length>1)candidates.push({row:index+1,cells});
+    });
+    // Cluster all row starts with a small tolerance. This can split right-aligned
+    // values or multiple independent tables; expose that limitation in the UI.
+    const anchors=[];
+    for(const x of candidates.flatMap(r=>r.cells.map(c=>c.x)).sort((a,b)=>a-b)){
+      if(!anchors.length||x-anchors[anchors.length-1]>8)anchors.push(x);
+      if(anchors.length>100)throw Error('Too many distinct column positions. Extract a smaller table.');
+    }
+    return {columns:anchors.length,skipped,rows:candidates.map(r=>{
+      const cells=Array(anchors.length).fill('');
+      for(const cell of r.cells){let best=0;for(let j=1;j<anchors.length;j++)if(Math.abs(cell.x-anchors[j])<Math.abs(cell.x-anchors[best]))best=j;
+        cells[best]+=(cells[best]?' ':'')+cell.text;
+      }
+      return [r.row,...cells];
+    })};
   }
   async function extractPdfTables(file) {
-    const pdf=await openPdfJs(file,60),data=[];
-    let maxColumns=0,totalItems=0;
+    const pdf=await openPdfJs(file,60),data=[];let maxColumns=0,totalItems=0,totalChars=0,skipped=0;
     try {
       for(let i=1;i<=pdf.numPages;i++){
-        const page=await pdf.getPage(i),content=await page.getTextContent();
-        const items=content.items.filter(x=>x.str&&x.str.trim()).map(x=>({text:x.str.trim(),x:x.transform?.[4]||0,y:x.transform?.[5]||0,width:Math.max(0,Number(x.width)||0)}));
-        totalItems+=items.length;
-        if(totalItems>30000)throw Error('Too many text items. Extract a smaller page range first.');
-        const lines=[];
-        items.sort((a,b)=>b.y-a.y||a.x-b.x).forEach(item=>{
-          let line=lines[lines.length-1];
-          if(!line||Math.abs(line.y-item.y)>=3){line={y:item.y,items:[]};lines.push(line);}
-          line.items.push(item);
-        });
-        lines.forEach((line,index)=>{
-          line.items.sort((a,b)=>a.x-b.x);
-          const cells=[];let right=null;
-          for(const item of line.items){
-            if(right===null||item.x-right>12)cells.push(item.text);
-            else cells[cells.length-1]+=' '+item.text;
-            right=Math.max(right===null?item.x:right,item.x+item.width);
-          }
-          if(cells.length>100)throw Error('A detected row has more than 100 cells. Extract a smaller table or review the source manually.');
-          if(cells.length>1){maxColumns=Math.max(maxColumns,cells.length);data.push([i,index+1,...cells]);}
-        });
+        setStatus(`Extracting likely table rows: page ${i} of ${pdf.numPages}…`);
+        const page=await reportRead(pdf.getPage(i),'Page load');
+        try{
+          const items=reportItems(await reportRead(page.getTextContent(),'Text extraction'));
+          if((totalItems+=items.length)>30000)throw Error('Too many text items. Extract fewer pages.');
+          for(const item of items)if((totalChars+=item.str.length)>2000000)throw Error('Too much extracted text. Extract fewer pages.');
+          const result=inferTableRows(items,page.getViewport({scale:1}));
+          skipped+=result.skipped;maxColumns=Math.max(maxColumns,result.columns);
+          if((data.length+result.rows.length)*Math.max(1,maxColumns)>500000)throw Error('The detected table is too large. Extract fewer pages.');
+          for(const row of result.rows)data.push([i,...row]);
+        }finally{page.cleanup?.();}
       }
-    } finally { await pdf.destroy(); }
-    if(!data.length) throw new Error('No likely multi-column text rows were found. This tool detects text spacing, not scanned table borders.');
-    if(data.length*maxColumns>500000)throw Error('The detected table is too large. Extract fewer pages.');
+    }finally{await closeReportPdf(pdf);}
+    if(!data.length)throw Error('No likely multi-column text rows were found. Scanned, rotated-text or unsupported layouts may need manual extraction.');
     const rows=[['Page','Row',...Array.from({length:maxColumns},(_,i)=>'Column '+(i+1))]];
     for(const row of data){while(row.length<maxColumns+2)row.push('');rows.push(row);}
-    textDownload(csvToText(rows),file.name.replace(/\.pdf$/i,'')+'-tables.csv','text/csv;charset=utf-8');
+    textDownload(csvToText(rows),safeName(file.name)+'-tables.csv','text/csv;charset=utf-8');
+    setStatus(`Created CSV with ${data.length} likely rows. ${skipped} unsupported text items skipped. Review column alignment and missing rows.`,'success');
   }
-
+  function auditRect(rect,viewport) {
+    if(!rect||rect.length!==4||!Array.from(rect).every(Number.isFinite))return null;
+    const r=viewport.convertToViewportRectangle(rect);return [Math.min(r[0],r[2]),Math.min(r[1],r[3]),Math.max(r[0],r[2]),Math.max(r[1],r[3])];
+  }
+  function textBounds(item,viewport) {
+    const t=item.transform;if(!t||t.length!==6||!Array.from(t).every(Number.isFinite)||item.dir==='ttb')return null;
+    const n=Math.hypot(t[0],t[1]),h=Math.hypot(t[2],t[3]),w=Number(item.width);
+    if(!n||!h||!Number.isFinite(w)||w<=0)return null;
+    const x=t[4],y=t[5],dx=t[0]/n*w,dy=t[1]/n*w;
+    const corners=[[x,y],[x+dx,y+dy],[x+t[2],y+t[3]],[x+dx+t[2],y+dy+t[3]]].map(p=>viewport.convertToViewportPoint(...p));
+    return [Math.min(...corners.map(p=>p[0])),Math.min(...corners.map(p=>p[1])),Math.max(...corners.map(p=>p[0])),Math.max(...corners.map(p=>p[1]))];
+  }
+  function rectOverlap(a,b){return a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];}
   async function redactionAudit(file) {
-    const pdf=await openPdfJs(file,80),lines=['PDF redaction review',''];
-    let redactAnnotations=0,overlaps=0,selectable=0;
+    const pdf=await openPdfJs(file,80),lines=['PDF redaction review','Reader-exposed annotations only; not a secure-redaction verification.',''];
+    const check=$('checkTextOverlap').checked;
+    let redactAnnotations=0,overlaps=0,selectable=0,unassessed=0;
     try {
       for(let i=1;i<=pdf.numPages;i++){
-        const page=await pdf.getPage(i),viewport=page.getViewport({scale:1}),annotations=await page.getAnnotations({intent:'display'}),content=await page.getTextContent();
-        const redactions=annotations.filter(a=>String(a.subtype||'').toLowerCase()==='redact'||String(a.fieldName||'').toLowerCase().includes('redact'));
-        redactAnnotations+=redactions.length;
-        if(content.items.some(x=>x.str&&x.str.trim())) selectable++;
-        if($('checkTextOverlap').checked&&redactions.length){
-          for(const ann of redactions){
-            if(!ann.rect) continue;
-            const rect=viewport.convertToViewportRectangle(ann.rect),left=Math.min(rect[0],rect[2]),right=Math.max(rect[0],rect[2]),top=Math.min(rect[1],rect[3]),bottom=Math.max(rect[1],rect[3]);
-            for(const item of content.items){
-              if(!item.str||!item.str.trim()) continue;
-              const tx=viewport.convertToViewportPoint(item.transform?.[4]||0,item.transform?.[5]||0),x=tx[0],y=tx[1],w=(item.width||0),h=Math.max(2,Math.abs(item.transform?.[3]||item.transform?.[0]||10));
-              if(x<right&&x+w>left&&y-h<bottom&&y>top){overlaps++;break;}
-            }
+        setStatus(`Checking redaction indicators: page ${i} of ${pdf.numPages}…`);
+        const page=await reportRead(pdf.getPage(i),'Page load');
+        try{
+          const viewport=page.getViewport({scale:1}),annotations=await reportRead(page.getAnnotations({intent:'any'}),'Annotation inspection'),items=reportItems(await reportRead(page.getTextContent(),'Text extraction'));
+          const redactions=annotations.filter(a=>String(a.subtype||'').toLowerCase()==='redact');
+          redactAnnotations+=redactions.length;if(items.length)selectable++;
+          let pageOverlaps=0,pageUnknown=0;
+          if(check&&redactions.length){
+            if(redactions.length*items.length>1000000)throw Error('Too many annotation/text comparisons. Use a smaller PDF.');
+            const bounds=items.map(item=>textBounds(item,viewport)),missing=bounds.some(b=>!b);
+            for(const ann of redactions){const rect=auditRect(ann.rect,viewport);if(!rect){pageUnknown++;continue;}if(bounds.some(b=>b&&rectOverlap(rect,b)))pageOverlaps++;else if(missing||!items.length)pageUnknown++;}
+            overlaps+=pageOverlaps;unassessed+=pageUnknown;
           }
-        }
-        lines.push(`Page ${i}: ${redactions.length} explicit redaction annotation(s), ${content.items.filter(x=>x.str&&x.str.trim()).length} selectable text item(s).`);
+          lines.push(`Page ${i}: ${redactions.length} exposed redaction annotation(s), ${items.length} selectable text item(s). Overlap: ${check?(redactions.length?`${pageOverlaps} possible, ${pageUnknown} unassessed`:'no exposed regions to assess'):'not requested'}.`);
+        }finally{page.cleanup?.();}
       }
-    } finally { await pdf.destroy(); }
-    lines.push('',`Explicit redaction annotations detected: ${redactAnnotations}`,`Pages with selectable text: ${selectable}`,`Redaction regions with overlapping selectable text: ${overlaps}`);
-    lines.push('Important: this is a heuristic audit. It may not detect black rectangles drawn as ordinary page content, hidden layers, OCR text or every PDF annotation. Do not treat a clean report as proof that sensitive content has been permanently removed. Use a trusted redaction workflow and inspect the exported file.');
-    textDownload(lines.join('\n'),file.name.replace(/\.pdf$/i,'')+'-redaction-audit.txt');
+    } finally { await closeReportPdf(pdf); }
+    lines.push('',`Explicit redaction annotations exposed by reader: ${redactAnnotations}`,`Pages with selectable text: ${selectable}`,`Redaction regions with possible overlapping selectable text: ${check?(redactAnnotations?overlaps:'Not assessed (no exposed regions)'):'Not requested'}`,`Unassessed regions: ${check?unassessed:'Not requested'}`);
+    lines.push('Important: this heuristic uses approximate text bounds. The reader may omit redaction annotations; ordinary black rectangles, hidden layers, image text, attachments and residual PDF objects are not audited. A clean or empty report is not proof of secure redaction. Do not share sensitive documents based on this report alone.');
+    finishReport(lines.join('\n'),file,'-redaction-audit.txt');
   }
   async function batchRename(files) {
-    if(files.length<1) throw new Error('Choose one or more PDF files.');
-    if(files.reduce((sum,item)=>sum+item.size,0)>150*MB) throw new Error('Keep the combined PDF size under 150 MB.');
-    const pattern=$('renamePattern').value.trim()||'{index}-{name}',Zip=await getZip(),zip=new Zip(),used=new Set(),date=new Date().toISOString().slice(0,10);
-    files.forEach((file,i)=>{
-      checkFile(file,['pdf'],MAX_PDF);
-      let name=pattern.replace(/\{index\}/g,String(i+1).padStart(2,'0')).replace(/\{name\}/g,safeName(file.name)).replace(/\{date\}/g,date);
-      name=name.replace(/[\\/:*?"<>|]+/g,'-').replace(/\.pdf$/i,'');
-      let candidate=name+'.pdf',suffix=2;
-      while(used.has(candidate.toLowerCase())) candidate=name+'-'+suffix+++'.pdf';
-      used.add(candidate.toLowerCase());zip.file(candidate,file);
-    });
-    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});
+    if(!files.length)throw Error('Choose one or more PDF files.');
+    if(files.length>200)throw Error('Choose no more than 200 PDF files per batch.');
+    if(files.reduce((sum,item)=>sum+item.size,0)>150*MB)throw Error('Keep the combined PDF size under 150 MB.');
+    const pattern=$('renamePattern').value.trim()||'{index}-{name}',date=new Date().toISOString().slice(0,10),used=new Set(),entries=[],encoder=new TextEncoder();
+    function fitName(value,limit){let result='',bytes=0;for(const ch of value){const n=encoder.encode(ch).length;if(bytes+n>limit)break;result+=ch;bytes+=n;}return result.replace(/[. ]+$/g,'');}
+    for(let i=0;i<files.length;i++){
+      const file=files[i];checkFile(file,['pdf'],MAX_PDF);
+      const header=await file.slice(0,1024).text(),tail=await file.slice(Math.max(0,file.size-4096)).text();
+      if(!/%PDF-\d\.\d\b/.test(header)||!/%%EOF[\x00\x09\x0a\x0c\x0d\x20]*$/.test(tail))throw Error('Not a recognizable complete PDF: '+file.name+'. No ZIP was created.');
+      let stem=pattern.replace(/\{(index|name|date)\}/g,(_,key)=>key==='index'?String(i+1).padStart(2,'0'):key==='name'?safeName(file.name):date);
+      stem=stem.normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'-').trim().replace(/\.pdf$/i,'').replace(/^[. ]+|[. ]+$/g,'')||'document';
+      if(/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(stem))stem='file-'+stem;
+      let candidate,n=1;
+      do{const suffix=n===1?'':'-'+n;candidate=(fitName(stem,176-suffix.length)||'document')+suffix+'.pdf';n++;}while(used.has(candidate.toLowerCase()));
+      used.add(candidate.toLowerCase());entries.push({name:candidate,file});
+    }
+    const Zip=await getZip(),zip=new Zip();
+    for(const entry of entries)zip.file(entry.name,entry.file);
+    const blob=await zip.generateAsync({type:'blob',compression:'STORE'},meta=>setStatus('Creating ZIP… '+Math.floor(meta.percent)+'%'));
     download(blob,'renamed-pdf-files.zip');
+    setStatus('ZIP created. Original PDF bytes preserved; only filenames changed. PDF contents were not validated.','success');
   }
-
   async function stripImageMetadata(file) {
     const {canvas}=await imageToCanvas(file),mime=$('outputFormat').value;
-    if(mime==='image/jpeg'){const ctx=canvas.getContext('2d');ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.globalCompositeOperation='source-over';}
-    const blob=await canvasBlob(canvas,mime,.92),ext=mime==='image/jpeg'?'jpg':mime==='image/webp'?'webp':'png';
-    download(blob,safeName(file.name)+ '-clean.'+ext);
-    setStatus('Re-encoded the image without carrying over its original EXIF metadata. Animation, embedded profiles and some format-specific details are not retained.','success');
+    try{
+      if(mime==='image/jpeg'){const ctx=canvas.getContext('2d');ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.globalCompositeOperation='source-over';}
+      const blob=await canvasBlob(canvas,mime,.92),ext=mime==='image/jpeg'?'jpg':mime==='image/webp'?'webp':'png';
+      if(blob.type!==mime)throw Error('This browser could not encode the selected image format. Choose PNG or JPG.');
+      download(blob,safeName(file.name)+ '-clean.'+ext);
+      setStatus('Re-encoded the image without carrying over its original EXIF metadata. Animation, embedded profiles and some format-specific details are not retained.','success');
+    }finally{cleanCanvas(canvas);}
   }
   async function changeImageDpi(file) {
-    const {canvas}=await imageToCanvas(file),dpi=Number($('dpi').value);
-    let mime=file.type==='image/jpeg'?'image/jpeg':'image/png',blob=await canvasBlob(canvas,mime,.95),bytes=new Uint8Array(await blob.arrayBuffer()),out;
-    if(mime==='image/jpeg') out=setJpegDpi(bytes,dpi);
-    else out=setPngDpi(bytes,dpi);
-    download(new Blob([out],{type:mime}),safeName(file.name)+'-'+dpi+'dpi.'+(mime==='image/jpeg'?'jpg':'png'));
-    setStatus('Updated print-resolution metadata to '+dpi+' DPI. Pixel dimensions and image detail were not increased.','success');
+    checkFile(file,['jpg','jpeg','png'],MAX_IMAGE);
+    const header=new Uint8Array(await file.slice(0,8).arrayBuffer());
+    const jpeg=header[0]===255&&header[1]===216&&header[2]===255;
+    const png=[137,80,78,71,13,10,26,10].every((b,i)=>header[i]===b);
+    if(!jpeg&&!png)throw Error('Choose a recognizable JPG or PNG image.');
+    const {canvas}=await imageToCanvas(file),dpi=Number($('dpi').value),mime=jpeg?'image/jpeg':'image/png';
+    try{
+      const blob=await canvasBlob(canvas,mime,.95);
+      if(blob.type!==mime)throw Error('The browser did not encode the requested image format.');
+      const bytes=new Uint8Array(await blob.arrayBuffer()),out=jpeg?setJpegDpi(bytes,dpi):setPngDpi(bytes,dpi);
+      download(new Blob([out],{type:mime}),safeName(file.name)+'-'+dpi+'dpi.'+(jpeg?'jpg':'png'));
+      setStatus('Updated print-resolution metadata to '+dpi+' DPI. Image re-encoded; pixel dimensions and image detail were not increased.','success');
+    }finally{cleanCanvas(canvas);}
+  }
+  function validateImageGeometry(w,h,maxPixels=40000000,maxSide=12000){
+    if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1||w>maxSide||h>maxSide||w*h>maxPixels)throw Error('Image dimensions exceed the browser processing limit.');
+  }
+  async function phaseImage(file){
+    checkFile(file,null,MAX_IMAGE);
+    if(!/^image\//i.test(file.type)&&!/\.(png|jpe?g|webp|gif|bmp|svg|ico)$/i.test(file.name))throw Error('Choose a supported image file.');
+    let blob=file;
+    if(/\.svg$/i.test(file.name)||file.type==='image/svg+xml'){
+      if(file.size>10*MB)throw Error('SVG exceeds the browser input limit.');
+      blob=new Blob([sanitizeSvg(await file.text())],{type:'image/svg+xml'});
+    }
+    const url=URL.createObjectURL(blob),img=new Image();let timer;
+    try{
+      await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('Image decoding timed out. Try a smaller image.')),15000);img.onload=resolve;img.onerror=()=>reject(Error('The browser could not open this image.'));img.src=url;});
+      validateImageGeometry(img.naturalWidth,img.naturalHeight);return img;
+    }catch(e){img.removeAttribute('src');throw e;}finally{clearTimeout(timer);img.onload=img.onerror=null;URL.revokeObjectURL(url);}
+  }
+  function newImageCanvas(w,h){const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;return canvas;}
+  async function checkedImageBlob(canvas,mime,quality){
+    const blob=await canvasBlob(canvas,mime,quality);
+    if(!blob.size||blob.type!==mime)throw Error('The browser did not encode the requested image format.');
+    const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+    const valid=mime==='image/png'?bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v):mime==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:mime==='image/webp'&&String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';
+    if(!valid)throw Error('The browser returned an invalid image format.');
+    return blob;
   }
   async function imageToIco(file) {
-    const {img}=await imageToCanvas(file),sizes=$('iconSizes').value==='small'?[16,32,48]:$('iconSizes').value==='large'?[32,64,128,256]:[16,32,48,64,128,256],images=[];
-    for(const size of sizes){
-      const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
-      const ctx=canvas.getContext('2d');ctx.clearRect(0,0,size,size);
-      const scale=Math.min(size/img.naturalWidth,size/img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;
-      ctx.drawImage(img,(size-w)/2,(size-h)/2,w,h);
-      const png=await canvasBlob(canvas,'image/png');images.push({size,bytes:new Uint8Array(await png.arrayBuffer())});
-    }
-    download(makeIco(images),safeName(file.name)+'.ico');
+    const img=await phaseImage(file),sizes=$('iconSizes').value==='small'?[16,32,48]:$('iconSizes').value==='large'?[32,64,128,256]:[16,32,48,64,128,256],images=[];
+    try{
+      for(const size of sizes){
+        const canvas=newImageCanvas(size,size);
+        try{const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';const scale=Math.min(size/img.naturalWidth,size/img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;ctx.drawImage(img,(size-w)/2,(size-h)/2,w,h);const png=await checkedImageBlob(canvas,'image/png');images.push({size,bytes:new Uint8Array(await png.arrayBuffer())});}finally{cleanCanvas(canvas);}
+      }
+      download(makeIco(images),safeName(file.name)+'.ico');
+      setStatus('Created ICO with '+sizes.length+' icon sizes and transparent padding.','success');
+    }finally{img.removeAttribute('src');}
   }
   async function decodeIcoDib(data, entry) {
     if (data.length < 40) throw new Error('The selected ICO image has an incomplete DIB header.');
@@ -1460,13 +1780,13 @@
     const canvas = document.createElement('canvas');
     canvas.width = width; canvas.height = height;
     canvas.getContext('2d').putImageData(imageData, 0, 0);
-    return await canvasBlob(canvas, 'image/png');
+    try{return await checkedImageBlob(canvas,'image/png');}finally{cleanCanvas(canvas);}
   }
   async function icoToPng(file) {
-    checkFile(file,null,MAX_IMAGE);
+    checkFile(file,['ico'],MAX_IMAGE);
     const bytes=new Uint8Array(await file.arrayBuffer()),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     if(bytes.length<22||view.getUint16(0,true)!==0||view.getUint16(2,true)!==1) throw new Error('This file does not contain a valid ICO directory.');
-    const count=view.getUint16(4,true);if(!count)throw new Error('The ICO file contains no image entries.');
+    const count=view.getUint16(4,true);if(!count||count>256||6+count*16>bytes.length)throw Error('The ICO directory is incomplete or exceeds 256 entries.');
     const entries=[];
     for(let i=0;i<count;i++){const p=6+i*16;if(p+16>bytes.length)break;entries.push({w:bytes[p]||256,h:bytes[p+1]||256,size:view.getUint32(p+8,true),offset:view.getUint32(p+12,true)});}
     if(!entries.length)throw new Error('No readable ICO image entries were found.');
@@ -1474,7 +1794,11 @@
     if(entry.offset<6+count*16||entry.size<8||entry.offset+entry.size>bytes.length)throw new Error('The selected icon image is incomplete or outside the ICO file.');
     const data=bytes.slice(entry.offset,entry.offset+entry.size);
     let blob;
-    if(data[0]===0x89&&data[1]===0x50&&data[2]===0x4e&&data[3]===0x47) blob=new Blob([data],{type:'image/png'});
+    if([137,80,78,71,13,10,26,10].every((v,i)=>data[i]===v)) {
+      if(data.length<33||String.fromCharCode(...data.slice(12,16))!=='IHDR')throw Error('Invalid ICO PNG header.');
+      const dv=new DataView(data.buffer,data.byteOffset,data.byteLength);if(dv.getUint32(8)!==13||dv.getUint32(16)!==entry.w||dv.getUint32(20)!==entry.h)throw Error('ICO PNG dimensions do not match its directory.');
+      blob=new Blob([data],{type:'image/png'});const img=await phaseImage(new File([blob],'icon.png',{type:'image/png'}));try{if(img.naturalWidth!==entry.w||img.naturalHeight!==entry.h)throw Error('Invalid ICO PNG dimensions.');const canvas=newImageCanvas(entry.w,entry.h);try{canvas.getContext('2d').drawImage(img,0,0);blob=await checkedImageBlob(canvas,'image/png');}finally{cleanCanvas(canvas);}}finally{img.removeAttribute('src');}
+    }
     else blob=await decodeIcoDib(data,entry);
     download(blob,safeName(file.name)+'-'+entry.w+'x'+entry.h+'.png');
   }
@@ -1483,109 +1807,125 @@
       throw new Error('This SVG contains active or external content. Remove scripts, event handlers and external resources first.');
     }
     const doc=new DOMParser().parseFromString(source,'image/svg+xml');
-    if(doc.querySelector('parsererror')||!doc.documentElement||doc.documentElement.localName!=='svg') throw new Error('The file is not valid SVG markup.');
+    if(doc.querySelector('parsererror')||!doc.documentElement||doc.documentElement.localName!=='svg'||doc.documentElement.namespaceURI!=='http://www.w3.org/2000/svg'||doc.doctype) throw new Error('The file is not valid standalone SVG markup.');
+    const nodes=doc.getElementsByTagName('*');if(nodes.length>30000)throw Error('SVG contains too many elements.');
+    const cssSafe=value=>!/[\\]|@import|\/\*/i.test(value)&&!Array.from(value.matchAll(/url\s*\(\s*([^)]*)\)/gi)).some(m=>!/^['"]?#[^\s'"()]+['"]?$/.test(m[1].trim()));
+    for(const node of nodes){
+      if(node.namespaceURI!=='http://www.w3.org/2000/svg'||/^(script|foreignobject|iframe|object|embed|animate|animatemotion|animatetransform|set)$/i.test(node.localName))throw Error('SVG contains unsupported active content.');
+      if(node.localName==='style'&&!cssSafe(node.textContent))throw Error('SVG contains unsupported CSS references.');
+      for(const attr of node.attributes){
+        const name=attr.localName.toLowerCase(),value=attr.value.trim();
+        if(name.startsWith('on')||name==='base'||((name==='href'||name==='src')&&!/^#[^\s]+$/.test(value)&&!/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(value))||(!['xmlns','href','src'].includes(name)&&/url\s*\(|@import|\\|\/\*/i.test(value)&&!cssSafe(value)))throw Error('SVG contains active or external content or unsupported references.');
+      }
+    }
     return new XMLSerializer().serializeToString(doc.documentElement);
   }
   async function svgToCanvas(file, width) {
     checkFile(file,['svg'],10*MB);
-    const source=await file.text(),safe=sanitizeSvg(source),blob=new Blob([safe],{type:'image/svg+xml'}),url=URL.createObjectURL(blob);
+    const img=await phaseImage(file);let canvas;
     try{
-      const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('The SVG could not be rendered by this browser.'));img.src=url;});
-      const w=Number(width||img.naturalWidth||1200),h=Math.max(1,Math.round(w*(img.naturalHeight||img.naturalWidth)/Math.max(1,img.naturalWidth)));
-      if(w*h>40000000)throw new Error('The requested SVG output dimensions are too large.');
-      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');
+      const w=Number(width||img.naturalWidth||1200),h=Math.max(1,Math.round(w*img.naturalHeight/img.naturalWidth));
+      validateImageGeometry(w,h,20000000,8192);
+      canvas=newImageCanvas(w,h);const ctx=canvas.getContext('2d');
       if(!$('transparentBg')?.checked){ctx.fillStyle=$('svgBackground')?.value||'#ffffff';ctx.fillRect(0,0,w,h);}
       ctx.drawImage(img,0,0,w,h);return canvas;
-    }finally{URL.revokeObjectURL(url);}
+    }catch(e){if(canvas)cleanCanvas(canvas);throw e;}finally{img.removeAttribute('src');}
   }
   async function svgToPng(file) {
-    const canvas=await svgToCanvas(file,$('svgWidth').value),blob=await canvasBlob(canvas,'image/png');
-    download(blob,safeName(file.name)+'.png');
+    const canvas=await svgToCanvas(file,$('svgWidth').value);
+    try{download(await checkedImageBlob(canvas,'image/png'),safeName(file.name)+'.png');setStatus('Converted standalone SVG to '+canvas.width+' × '+canvas.height+' PNG.','success');}finally{cleanCanvas(canvas);}
   }
   async function svgToPdf(file) {
     const canvas=await svgToCanvas(file,1800);
-    await localRasterPdf([{canvas,width:canvas.width*.5,height:canvas.height*.5}],safeName(file.name)+'.pdf');
+    try{await localRasterPdf([{canvas,width:canvas.width*.5,height:canvas.height*.5}],safeName(file.name)+'.pdf');}finally{cleanCanvas(canvas);}
     setStatus('Created a PDF with a rasterized SVG image. SVG vectors are not retained as editable PDF paths.','success');
   }
   async function gifFrames(file, toPdf) {
     const frames=await extractGifFrames(file,Number($('maxFrames').value));
     if(toPdf){
-      const items=[];
-      for(const frame of frames){const bitmap=await createImageBitmap(frame.blob);try{const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext('2d').drawImage(bitmap,0,0);items.push({canvas,width:canvas.width,height:canvas.height});}finally{bitmap.close();}}
+      const items=frames.map(frame=>({blob:frame.blob,width:frame.canvas.width,height:frame.canvas.height}));
       await localRasterPdf(items,safeName(file.name)+'-frames.pdf');
     } else {
       await zipDownload(frames.map((frame,i)=>({name:'frame-'+String(i+1).padStart(3,'0')+'.png',data:frame.blob})),safeName(file.name)+'-frames.zip');
     }
-    setStatus('Processed '+frames.length+' frame(s). Timing and animation metadata are not included in the extracted still images.','success');
+    setStatus('Processed '+frames.length+' frame(s), up to your selected maximum. Timing and animation metadata are not included in the extracted still images.','success');
   }
   async function splitImage(file) {
-    const {canvas}=await imageToCanvas(file),rows=Number($('rows').value),cols=Number($('columns').value);
-    if(rows*cols>200)throw new Error('Choose a grid with no more than 200 tiles.');
-    if(rows>canvas.height||cols>canvas.width)throw new Error('Choose fewer rows and columns than the image pixel dimensions.');
-    const files=[];
-    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
-      const x=Math.round(c*canvas.width/cols),y=Math.round(r*canvas.height/rows),right=Math.round((c+1)*canvas.width/cols),bottom=Math.round((r+1)*canvas.height/rows),tile=document.createElement('canvas');
-      tile.width=right-x;tile.height=bottom-y;tile.getContext('2d').drawImage(canvas,x,y,tile.width,tile.height,0,0,tile.width,tile.height);
-      files.push({name:`tile-r${r+1}-c${c+1}.png`,data:await canvasBlob(tile,'image/png')});
-    }
-    await zipDownload(files,safeName(file.name)+'-tiles.zip');
+    const rows=Number($('rows').value),cols=Number($('columns').value);
+    if(!Number.isInteger(rows)||!Number.isInteger(cols)||rows<1||cols<1||rows*cols>200)throw Error('Choose a grid with no more than 200 tiles.');
+    const img=await phaseImage(file),files=[];let total=0;
+    try{
+      const w=img.naturalWidth,h=img.naturalHeight;if(rows>h||cols>w)throw Error('Choose fewer rows and columns than the image pixel dimensions.');
+      for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+        const x=Math.round(c*w/cols),y=Math.round(r*h/rows),right=Math.round((c+1)*w/cols),bottom=Math.round((r+1)*h/rows),tile=newImageCanvas(right-x,bottom-y);
+        try{tile.getContext('2d').drawImage(img,x,y,tile.width,tile.height,0,0,tile.width,tile.height);const blob=await checkedImageBlob(tile,'image/png');if((total+=blob.size)>60*MB)throw Error('Encoded tiles exceed 60 MB. Use a smaller image.');files.push({name:`tile-r${r+1}-c${c+1}.png`,data:blob});}finally{cleanCanvas(tile);}
+        setStatus('Creating tile '+files.length+' of '+rows*cols+'…');
+      }
+      await zipDownload(files,safeName(file.name)+'-tiles.zip');setStatus('Created '+files.length+' PNG tiles in a ZIP archive.','success');
+    }finally{img.removeAttribute('src');}
   }
   async function makeCollage(files) {
-    if(files.length<2||files.length>30)throw new Error('Choose between 2 and 30 images.');
-    if(files.reduce((sum,item)=>sum+item.size,0)>100*MB)throw new Error('Keep the combined image size under 100 MB.');
-    const images=[];for(const f of files)images.push(await getImage(f));
-    const cols=Number($('columns').value),gap=Number($('gap').value),cell=500,rows=Math.ceil(images.length/cols),canvas=document.createElement('canvas');
-    canvas.width=cols*cell+(cols+1)*gap;canvas.height=rows*cell+(rows+1)*gap;
-    if(canvas.width*canvas.height>40000000)throw new Error('The collage is too large.');
-    const ctx=canvas.getContext('2d');ctx.fillStyle=$('bgColor').value;ctx.fillRect(0,0,canvas.width,canvas.height);
-    images.forEach((img,i)=>{
-      const col=i%cols,row=Math.floor(i/cols),x=gap+col*(cell+gap),y=gap+row*(cell+gap),scale=$('imageFit').value==='cover'?Math.max(cell/img.naturalWidth,cell/img.naturalHeight):Math.min(cell/img.naturalWidth,cell/img.naturalHeight);
-      const w=img.naturalWidth*scale,h=img.naturalHeight*scale;ctx.save();ctx.beginPath();ctx.rect(x,y,cell,cell);ctx.clip();ctx.drawImage(img,x+(cell-w)/2,y+(cell-h)/2,w,h);ctx.restore();
-    });
-    const mime=$('outputFormat').value;download(await canvasBlob(canvas,mime,.92), 'image-collage.'+(mime==='image/jpeg'?'jpg':'png'));
+    if(files.length<2||files.length>30)throw Error('Choose between 2 and 30 images.');
+    if(files.reduce((sum,item)=>sum+item.size,0)>100*MB)throw Error('Keep the combined image size under 100 MB.');
+    const cols=Number($('columns').value),gap=Number($('gap').value),cell=500,rows=Math.ceil(files.length/cols),w=cols*cell+(cols+1)*gap,h=rows*cell+(rows+1)*gap;
+    validateImageGeometry(w,h,20000000,8192);const canvas=newImageCanvas(w,h),ctx=canvas.getContext('2d');
+    try{
+      ctx.fillStyle=$('bgColor').value;ctx.fillRect(0,0,w,h);ctx.imageSmoothingQuality='high';
+      for(let i=0;i<files.length;i++){
+        setStatus('Adding image '+(i+1)+' of '+files.length+'…');const img=await phaseImage(files[i]);
+        try{const col=i%cols,row=Math.floor(i/cols),x=gap+col*(cell+gap),y=gap+row*(cell+gap),scale=$('imageFit').value==='cover'?Math.max(cell/img.naturalWidth,cell/img.naturalHeight):Math.min(cell/img.naturalWidth,cell/img.naturalHeight),iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
+          ctx.save();try{ctx.beginPath();ctx.rect(x,y,cell,cell);ctx.clip();ctx.drawImage(img,x+(cell-iw)/2,y+(cell-ih)/2,iw,ih);}finally{ctx.restore();}
+        }finally{img.removeAttribute('src');}
+      }
+      const mime=$('outputFormat').value;download(await checkedImageBlob(canvas,mime,.92),'image-collage.'+(mime==='image/jpeg'?'jpg':'png'));setStatus('Created collage from '+files.length+' images.','success');
+    }finally{cleanCanvas(canvas);}
+  }
+  function resetPicker(){
+    if(pickedImage)cleanCanvas(pickedImage);pickedImage=null;pickedX=pickedY=0;const preview=$('pickerCanvas');cleanCanvas(preview);preview.hidden=true;
+    for(const id of ['pickedColor','pickedRgb','pickedHsl','pickedAlpha'])$(id).value='';
+  }
+  function pickSourcePixel(x,y){
+    pickedX=Math.max(0,Math.min(pickedImage.width-1,x));pickedY=Math.max(0,Math.min(pickedImage.height-1,y));
+    const p=pickedImage.getContext('2d').getImageData(pickedX,pickedY,1,1).data;
+    $('pickedAlpha').value=(p[3]/255*100).toFixed(1)+'%';$('pickedColor').value=p[3]?rgbToHex(p[0],p[1],p[2]):'';$('pickedRgb').value=p[3]?`${p[0]}, ${p[1]}, ${p[2]}`:'';$('pickedHsl').value=p[3]?rgbToHsl(p[0],p[1],p[2]):'';
+    setStatus(`Picked ${p[3]?$('pickedColor').value:'fully transparent pixel'} at pixel ${pickedX}, ${pickedY}.`,'success');
   }
   async function loadPickerImage(file) {
-    if(pickedImage)cleanCanvas(pickedImage);pickedImage=null;$('pickerCanvas').hidden=true;
-    const {canvas}=await imageToCanvas(file);
-    const picker=$('pickerCanvas'),maxW=900,scale=Math.min(1,maxW/canvas.width,900/canvas.height);
-    pickedImage=canvas;
-    picker.width=Math.max(1,Math.round(canvas.width*scale));picker.height=Math.max(1,Math.round(canvas.height*scale));
-    picker.getContext('2d').drawImage(canvas,0,0,picker.width,picker.height);picker.hidden=false;
-    setStatus('Click any point in the image to read its HEX, RGB and HSL colour values.','success');
+    resetPicker();const img=await phaseImage(file);let canvas;
+    try{
+      canvas=newImageCanvas(img.naturalWidth,img.naturalHeight);canvas.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0);const picker=$('pickerCanvas'),scale=Math.min(1,900/canvas.width,900/canvas.height);
+      picker.width=Math.max(1,Math.round(canvas.width*scale));picker.height=Math.max(1,Math.round(canvas.height*scale));picker.getContext('2d').drawImage(canvas,0,0,picker.width,picker.height);pickedImage=canvas;picker.hidden=false;
+      setStatus('Click the image or focus it and use arrow keys to pick a colour.','success');
+    }catch(e){if(canvas)cleanCanvas(canvas);resetPicker();throw e;}finally{img.removeAttribute('src');}
   }
   async function extractPalette(file) {
-    const {canvas}=await imageToCanvas(file),ctx=canvas.getContext('2d',{willReadFrequently:true}),w=canvas.width,h=canvas.height;
-    const sample=document.createElement('canvas');sample.width=Math.min(120,w);sample.height=Math.min(120,h);sample.getContext('2d').drawImage(canvas,0,0,sample.width,sample.height);
-    const data=sample.getContext('2d',{willReadFrequently:true}).getImageData(0,0,sample.width,sample.height).data,pixels=[];
-    for(let i=0;i<data.length;i+=16)if(data[i+3]>200)pixels.push([data[i],data[i+1],data[i+2]]);
-    const k=Number($('paletteSize').value);let centres=[];
-    for(let i=0;i<k;i++)centres.push(pixels[Math.floor(i*pixels.length/k)]||[0,0,0]);
-    for(let iter=0;iter<10;iter++){
-      const sums=Array.from({length:k},()=>[0,0,0,0]);
-      pixels.forEach(p=>{let best=0,dist=Infinity;centres.forEach((c,i)=>{const d=(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2;if(d<dist){dist=d;best=i;}});sums[best][0]+=p[0];sums[best][1]+=p[1];sums[best][2]+=p[2];sums[best][3]++;});
-      centres=sums.map((s,i)=>s[3]?[Math.round(s[0]/s[3]),Math.round(s[1]/s[3]),Math.round(s[2]/s[3])]:centres[i]);
-    }
-    const rows=centres.map((c,i)=>({hex:rgbToHex(...c),rgb:`${c[0]}, ${c[1]}, ${c[2]}`,count:pixels.filter(p=>(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2<2500).length}));
+    const img=await phaseImage(file),scale=Math.min(1,120/img.naturalWidth,120/img.naturalHeight),sample=newImageCanvas(Math.max(1,Math.round(img.naturalWidth*scale)),Math.max(1,Math.round(img.naturalHeight*scale)));let pixels=[];
+    try{const ctx=sample.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingEnabled=false;ctx.drawImage(img,0,0,sample.width,sample.height);const data=ctx.getImageData(0,0,sample.width,sample.height).data;for(let i=0;i<data.length;i+=4)if(data[i+3]>=204)pixels.push([data[i],data[i+1],data[i+2]]);}finally{cleanCanvas(sample);img.removeAttribute('src');}
+    if(!pixels.length)throw Error('No sufficiently opaque pixels were found.');
+    const k=Number($('paletteSize').value),distance=(p,c)=>(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2,centres=[pixels[0]];
+    while(centres.length<k){let farthest=null,max=0;for(const p of pixels){const d=Math.min(...centres.map(c=>distance(p,c)));if(d>max){max=d;farthest=p;}}if(!farthest)break;centres.push(farthest);}
+    function assign(){const sums=centres.map(()=>[0,0,0,0]);for(const p of pixels){let best=0;for(let i=1;i<centres.length;i++)if(distance(p,centres[i])<distance(p,centres[best]))best=i;const s=sums[best];s[0]+=p[0];s[1]+=p[1];s[2]+=p[2];s[3]++;}return sums;}
+    for(let iter=0;iter<10;iter++){const sums=assign();sums.forEach((s,i)=>{if(s[3])centres[i]=s.slice(0,3).map(v=>Math.round(v/s[3]));});}
+    const merged=new Map();assign().forEach((s,i)=>{if(!s[3])return;const c=centres[i],hex=rgbToHex(...c),old=merged.get(hex);if(old)old.count+=s[3];else merged.set(hex,{hex,rgb:c.join(', '),count:s[3]});});
+    const rows=[...merged.values()].sort((a,b)=>b.count-a.count||a.hex.localeCompare(b.hex));
     setOutput(rows.map(x=>`${x.hex}\tRGB(${x.rgb})\t${x.count} sampled pixels`).join('\n'));
-    resultPanel.querySelectorAll('.upcoming-swatches').forEach(node=>node.remove());
-    resultPanel.hidden=false;
-    const swatches=element('div',{class:'upcoming-swatches'});
-    rows.forEach(x=>{const sw=element('div',{class:'upcoming-swatch'});const chip=element('span',{class:'upcoming-swatch-chip'});chip.style.background=x.hex;sw.append(chip,element('strong',{},x.hex),element('small',{},`RGB ${x.rgb}`));swatches.append(sw);});
-    resultPanel.append(swatches);
-    textDownload(rows.map(x=>[x.hex,x.rgb,x.count].map(csvEscape).join(',')).join('\n'),'image-palette.csv','text/csv;charset=utf-8');
+    resultPanel.querySelectorAll('.upcoming-swatches').forEach(node=>node.remove());const swatches=element('div',{class:'upcoming-swatches'});
+    rows.forEach(x=>{const sw=element('div',{class:'upcoming-swatch'}),chip=element('span',{class:'upcoming-swatch-chip'});chip.style.background=x.hex;sw.append(chip,element('strong',{},x.hex),element('small',{},`RGB ${x.rgb}`));swatches.append(sw);});resultPanel.append(swatches);
+    textDownload(csvToText([['HEX','RGB','Sampled pixels'],...rows.map(x=>[x.hex,x.rgb,x.count])]),'image-palette.csv','text/csv;charset=utf-8');setStatus('Created '+rows.length+' palette colours from '+pixels.length+' opaque or nearly opaque sampled pixels.','success');
   }
   async function upscaleImage(file) {
-    const {img}=await imageToCanvas(file),factor=Number($('scaleFactor').value),w=img.naturalWidth*factor,h=img.naturalHeight*factor;
-    if(w*h>40000000||w>12000||h>12000)throw new Error('The enlarged image would exceed the browser output limit.');
-    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,w,h);
-    const mime=$('outputFormat').value,blob=await canvasBlob(canvas,mime,.94);
-    download(blob,safeName(file.name)+'-'+factor+'x.'+(mime==='image/jpeg'?'jpg':mime==='image/webp'?'webp':'png'));
-    setStatus('Image enlarged with standard browser resampling. This is not AI super-resolution and cannot restore missing detail.','success');
+    const img=await phaseImage(file);let canvas;
+    try{
+      const factor=Number($('scaleFactor').value),w=img.naturalWidth*factor,h=img.naturalHeight*factor;validateImageGeometry(w,h,20000000,8192);
+      canvas=newImageCanvas(w,h);const ctx=canvas.getContext('2d'),mime=$('outputFormat').value;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';if(mime==='image/jpeg'){ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);}ctx.drawImage(img,0,0,w,h);
+      const blob=await checkedImageBlob(canvas,mime,.94);download(blob,safeName(file.name)+'-'+factor+'x.'+(mime==='image/jpeg'?'jpg':mime==='image/webp'?'webp':'png'));
+      setStatus('Image enlarged with standard browser resampling. This is not AI super-resolution and cannot restore missing detail.','success');
+    }finally{if(canvas)cleanCanvas(canvas);img.removeAttribute('src');}
   }
 
   async function docxMetadataRemove(file) {
     checkFile(file,['docx'],MAX_PDF);
-    const Zip=await getZip(),zip=await Zip.loadAsync(file);
+    const zip=await openDocumentArchive(file);
     if(Object.keys(zip.files).length>2500)throw new Error('Document has too many archive entries.');
     async function parsePart(path,required=false){
       const part=zip.file(path);if(!part){if(required)throw new Error('Required DOCX package part is missing: '+path);return null;}
@@ -1613,10 +1953,7 @@
   }
   async function docxToMarkdown(file) {
     checkFile(file,['docx'],MAX_PDF);
-    const Zip=await getZip(),zip=await Zip.loadAsync(file),entry=zip.file('word/document.xml');
-    if(!entry)throw new Error('The DOCX file is missing word/document.xml.');
-    const xml=await entry.async('string'),doc=new DOMParser().parseFromString(xml,'application/xml');
-    if(doc.querySelector('parsererror'))throw new Error('The DOCX document XML could not be parsed.');
+    const zip=await openDocumentArchive(file),doc=await readDocumentXml(zip,'word/document.xml');
     const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main',body=doc.getElementsByTagNameNS(ns,'body')[0];
     if(!body)throw new Error('No main document body was found.');
     function runText(run){
@@ -1627,8 +1964,9 @@
         else if(child.localName==='tab')value+='\t';
         else if(child.localName==='br'||child.localName==='cr')value+='\n';
       });
-      const props=run.getElementsByTagNameNS(ns,'rPr')[0],bold=props&&props.getElementsByTagNameNS(ns,'b').length,italic=props&&props.getElementsByTagNameNS(ns,'i').length;
-      if(bold)value='**'+value+'**';if(italic)value='*'+value+'*';return value;
+      const props=run.getElementsByTagNameNS(ns,'rPr')[0],enabled=name=>{const el=props?.getElementsByTagNameNS(ns,name)[0];return !!el&&!['0','false','off'].includes((el.getAttributeNS(ns,'val')||'').toLowerCase());};
+      value=value.replace(/[\\`*_~\[\]<>]/g,'\\$&');
+      if(!value.trim())return value;const mark=(enabled('b')?'**':'')+(enabled('i')?'*':'');return mark?value.replace(/^(\s*)([\s\S]*?)(\s*)$/,(_,a,b,c)=>a+mark+b+mark+c):value;
     }
     const out=[];
     for(const child of Array.from(body.children)){
@@ -1636,7 +1974,7 @@
         const pPr=child.getElementsByTagNameNS(ns,'pPr')[0],style=pPr?.getElementsByTagNameNS(ns,'pStyle')[0]?.getAttributeNS(ns,'val')||'';
         const text=Array.from(child.getElementsByTagNameNS(ns,'r')).map(runText).join('').trim();
         if(!text){out.push('');continue;}
-        const heading=/Heading([1-6])/i.exec(style);
+        const heading=/^Heading([1-6])$/i.exec(style);
         const numbered=pPr&&pPr.getElementsByTagNameNS(ns,'numPr').length;
         out.push(heading?'#'.repeat(Number(heading[1]))+' '+text:numbered?'- '+text:text);
       } else if(child.localName==='tbl'){
@@ -1658,6 +1996,7 @@
       if(text.startsWith('<!--',i)){
         const end=text.indexOf('-->',i+4);if(end<0){out+=text.slice(i);break;}
         const comment=text.slice(i,end+3);
+        if(comment.slice(4,-3).includes('<!--')||comment.includes('--!>')){out+=text.slice(i);break;}
         if(preserveConditional&&/^(?:<!--\s*\[if|<!--\s*<!\[endif)/i.test(comment))out+=comment;
         i=end+3;continue;
       }
@@ -1744,12 +2083,15 @@
   buildUI();
   if (runButton) runButton.addEventListener('click', async () => {
     if (busy || !hasRequiredInput()) return;
+    const invalidNumber=[...root.querySelectorAll('input[type=number]')].some(n=>!n.value.trim()||!n.checkValidity());
     busy=true;updateRunState();
     root.querySelectorAll('input,select,textarea,button').forEach(node=>{if(node!==runButton)node.disabled=true;});
     setStatus('Processing in your browser…');
     if(resultPanel)resultPanel.hidden=true;
+    if((reportTools.has(slug)||imagePhaseTools.has(slug))&&output)output.value='';
+    if(imagePhaseTools.has(slug)&&resultPanel)resultPanel.querySelectorAll('.upcoming-swatches').forEach(n=>n.remove());
     try {
-      if([...root.querySelectorAll('input[type=number]')].some(n=>!n.value.trim()||!n.checkValidity()))throw new Error('Check the numeric settings and enter values within the displayed limits.');
+      if(invalidNumber)throw new Error('Check the numeric settings and enter values within the displayed limits.');
       await runTool();
       if(slug!=='image-color-picker'&&!status.textContent.toLowerCase().includes('complete')&&!status.textContent.toLowerCase().includes('created')&&!status.textContent.toLowerCase().includes('checked')&&!status.textContent.toLowerCase().includes('converted')&&!status.textContent.toLowerCase().includes('picked')&&!status.textContent.toLowerCase().includes('minified')) setStatus('Done. Open the downloaded file and check the result before sharing.','success');
     } catch (error) {

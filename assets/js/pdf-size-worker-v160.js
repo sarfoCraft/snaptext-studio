@@ -1,6 +1,6 @@
 /* Local PDF page box inspection; no third-party library. */
 'use strict';
-importScripts('./wordtopdf-engine/core.js?v=20261207-v1060');
+importScripts('../wordtopdf-engine/core.js?v=20261207-v1060');
 self.onmessage=async event=>{
   try {
     const bytes=event.data;

@@ -1,6 +1,6 @@
 /* Local static PDF reorder and blank-page insertion. */
 'use strict';
-importScripts('./wordtopdf-engine/core.js?v=20261207-v1063');
+importScripts('../wordtopdf-engine/core.js?v=20261207-v1063');
 self.onmessage=async ({data})=>{
  try{
   const {bytes,mode,ranges,after,count}=data||{};

@@ -1,6 +1,6 @@
 /* Bounded selectable-text extraction using the existing first-party parser. */
 'use strict';
-importScripts('./wordtopdf-engine/core.js?v=20261207-v1060');
+importScripts('../wordtopdf-engine/core.js?v=20261207-v1060');
 self.onmessage=async ({data:bytes})=>{
  try{
   if(!(bytes instanceof ArrayBuffer)||!bytes.byteLength||bytes.byteLength>30*1024*1024)throw Error('Choose a non-empty PDF up to 30 MB.');

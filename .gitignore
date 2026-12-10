@@ -1,0 +1,6 @@
+# Local test and audit output
+__pycache__/
+*.py[cod]
+qa-artifacts/
+production-audit-results/
+tests/artifacts/

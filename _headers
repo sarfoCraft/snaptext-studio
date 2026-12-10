@@ -1,81 +1,202 @@
 /*
   X-Content-Type-Options: nosniff
-  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'
-  Content-Security-Policy-Report-Only: script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' blob: data:; media-src 'self' blob: data:; manifest-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh https://www.googletagmanager.com 'sha256-7+y3rlnEshRoEuGiOI5kndSPndSmG2h2iqzWpeEo1m8=' 'sha256-88taDSPPE6cWByIwMMr3aKfftGJcOUz3IjNdXeBP2L0=' 'sha256-DsEPTUKJ5I52hLlEupvS6nl5w6N1m5PdmbgK9tGu4eE=' 'sha256-RmU+EHMGQor7aBCEVoBVY+3PBOgJi1U0VByDz5cMclA=' 'sha256-Xiw+WRojtiUkV8kLk6QBJr/YlNA1wMeMd/Vz7kyfoIo=' 'sha256-aYvKGgbiZ9eT7ClAR1a5pwXIaSF/XkQ7YU0qol5s3nk=' 'sha256-s77tuEO6Ar3f1np4u8mtaPlQk6HWVMSY7xYUk1Grr+s='; script-src-attr 'none'; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   X-Permitted-Cross-Domain-Policies: none
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/cache/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
 
 /assets/js/*
+  ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 
 /assets/vendor/*
-  Cache-Control: public, max-age=31536000, immutable
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 
 /assets/fonts/*
-  Cache-Control: public, max-age=31536000, immutable
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
 
 /assets/css/*
+  ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 
 /assets/images/*
-  Cache-Control: public, max-age=604800, immutable
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
 
 /assets/illustrations/*
-  Cache-Control: public, max-age=604800, immutable
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
 
 /assets/tool-thumbs/*
-  Cache-Control: public, max-age=604800, immutable
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
 
 /*.html
+  ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 
 /sw.js
+  ! Cache-Control
   Cache-Control: no-cache
   Service-Worker-Allowed: /
 
 /assets/app.css
+  ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 
 /assets/app.js
+  ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 
 /assets/tool-icons-1/*
-  Cache-Control: public, max-age=604800
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
 
 /assets/tool-icons-2/*
-  Cache-Control: public, max-age=604800
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
 
 /favicon.svg
-  Cache-Control: public, max-age=604800
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
 
 /feed.xml
+  ! Cache-Control
   Cache-Control: public, max-age=3600
 
 /ads.txt
+  ! Cache-Control
   Cache-Control: public, max-age=3600
 
 /assets/js/consent.js
+  ! Cache-Control
   Cache-Control: no-cache
 
 /assets/js/monetization-config.js
+  ! Cache-Control
   Cache-Control: no-cache
-
-/assets/invoice-templates/v129/*
-  X-Robots-Tag: noindex
 
 /sitemap.xml
   Content-Type: application/xml; charset=utf-8
+  ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 
 /robots.txt
   Content-Type: text/plain; charset=utf-8
+  ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 
-/assets/invoice-templates/v143/*
+/assets/invoice-templates-modern-excel/*
   X-Robots-Tag: noindex
 
-/assets/invoice-templates/v144/*
+/assets/invoice-templates-modern-pdf/*
   X-Robots-Tag: noindex
+
+/assets/invoice-templates-modern-word/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-apex-gradient-pdf/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-azure-pro-pdf/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-emerald-pro-pdf/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-gold-pro-pdf/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-navy-pro-pdf/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-orange-pro-pdf/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-rose-pro-pdf/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-teal-pro-pdf/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-violet-pro-pdf/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-apex-gradient-excel/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-apex-gradient-word/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-azure-pro-excel/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-azure-pro-word/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-emerald-pro-excel/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-emerald-pro-word/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-gold-pro-excel/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-gold-pro-word/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-navy-pro-excel/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-navy-pro-word/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-orange-pro-excel/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-orange-pro-word/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-rose-pro-excel/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-rose-pro-word/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-teal-pro-excel/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-teal-pro-word/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-violet-pro-excel/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-templates-violet-pro-word/*
+  X-Robots-Tag: noindex
+
+/assets/invoice-designs/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+
+/assets/invoice-template-previews/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+
+/assets/wordtopdf-engine/*
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/cache/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable

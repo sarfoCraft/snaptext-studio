@@ -1,6 +1,6 @@
 /* Local selectable-text invoice PDF extraction. No remote libraries. */
 'use strict';
-importScripts('./wordtopdf-engine/core.js?v=20261206-v1052');
+importScripts('../wordtopdf-engine/core.js?v=20261206-v1052');
 self.onmessage=async event=>{
   try {
     const bytes=event.data;

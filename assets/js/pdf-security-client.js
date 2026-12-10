@@ -5,8 +5,16 @@
   let nextId = 1;
   const maxBytes = 50 * 1024 * 1024;
   const timeoutMs = 120000;
+  function validatePasswords(user, owner) {
+    const valid = value => typeof value === 'string' && Array.from(value).length >= 8 &&
+      new TextEncoder().encode(value).length <= 120 && !/[\u0000-\u001f\u007f]/.test(value) && value.trim().length > 0;
+    if (!valid(user) || !valid(owner)) throw new Error('Use two passwords of at least 8 characters, at most 120 UTF-8 bytes, without control characters.');
+    if (user.normalize('NFKC') === owner.normalize('NFKC')) throw new Error('Opening and owner passwords must be different.');
+  }
   async function run(action, file, options) {
     if (!['encrypt','decrypt','repair'].includes(action)) throw new Error('Unknown PDF security operation.');
+    if (action === 'encrypt') validatePasswords(options?.userPassword, options?.ownerPassword);
+    if (action === 'decrypt' && (typeof options?.password !== 'string' || !options.password || options.password.includes('\0'))) throw new Error('Enter a valid existing PDF password.');
     if (!root.Worker) throw new Error('This browser does not support module workers.');
     if (!root.crypto || !root.crypto.getRandomValues || !root.isSecureContext) throw new Error('PDF security tools require a secure HTTPS page and Web Crypto support.');
     if (!file || !file.size || typeof file.arrayBuffer !== 'function') throw new Error('Choose a non-empty PDF file first.');
@@ -14,8 +22,9 @@
     // Read before allocating a worker so a failed read cannot leak a worker.
     const buffer = await file.arrayBuffer();
     if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength || buffer.byteLength > maxBytes) throw new Error('The selected PDF could not be read within the 50 MB limit.');
+    if (action !== 'repair' && !new TextDecoder('latin1').decode(new Uint8Array(buffer, 0, Math.min(1024, buffer.byteLength))).includes('%PDF-')) throw new Error('Invalid PDF header.');
     const requestId = nextId++;
-    const worker = new root.Worker('/assets/js/pdf-security-worker.js?v=20261206-v1052', { type: 'module', name: 'wordtopdf-pdf-security' });
+    const worker = new root.Worker('/assets/js/pdf-security-worker.js?v=7ac88e361beac58f', { type: 'module', name: 'wordtopdf-pdf-security' });
     return new Promise((resolve, reject) => {
       let settled = false;
       let timer;
@@ -32,7 +41,7 @@
         if (message.requestId !== requestId) return;
         if (!message.ok) return finish(reject, new Error(message.error || 'PDF processing failed.'));
         const bytes = message.buffer instanceof ArrayBuffer ? new Uint8Array(message.buffer) : null;
-        if (message.action !== action || !bytes || bytes.length < 5 ||
+        if (message.action !== action || !bytes || bytes.length < 5 || bytes.length > 100 * 1024 * 1024 ||
             String.fromCharCode(...bytes.subarray(0,5)) !== '%PDF-' ||
             !Number.isSafeInteger(message.pageCount) || message.pageCount < 1 ||
             message.encrypted !== (action === 'encrypt')) {
@@ -54,5 +63,5 @@
       } catch (_) { finish(reject, new Error('The browser could not start PDF processing.')); }
     });
   }
-  root.WordToPDFPdfSecurity = Object.freeze({ run });
+  root.WordToPDFPdfSecurity = Object.freeze({ run, validatePasswords });
 })(typeof window !== 'undefined' ? window : null);

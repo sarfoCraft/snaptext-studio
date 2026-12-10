@@ -1,6 +1,6 @@
 /* Local static PDF page duplication. */
 'use strict';
-importScripts('./wordtopdf-engine/core.js?v=20261207-v1062');
+importScripts('../wordtopdf-engine/core.js?v=20261207-v1062');
 self.onmessage=async ({data})=>{
  try{
   const {bytes,ranges,after}=data||{};

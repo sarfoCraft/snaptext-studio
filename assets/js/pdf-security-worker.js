@@ -21,6 +21,13 @@ function getQpdfApi() {
   return qpdfApiPromise;
 }
 
+  function validatePasswords(user, owner) {
+    const valid = value => typeof value === 'string' && Array.from(value).length >= 8 &&
+      new TextEncoder().encode(value).length <= 120 && !/[\u0000-\u001f\u007f]/.test(value) && value.trim().length > 0;
+    if (!valid(user) || !valid(owner)) throw new Error('Use two passwords of at least 8 characters, at most 120 UTF-8 bytes, without control characters.');
+    if (user.normalize('NFKC') === owner.normalize('NFKC')) throw new Error('Opening and owner passwords must be different.');
+  }
+
 self.addEventListener('message', async event => {
   const data = event.data || {};
   const { requestId, action, buffer } = data;
@@ -31,6 +38,10 @@ self.addEventListener('message', async event => {
     if (buffer.byteLength > 50 * 1024 * 1024) {
       throw new Error('Choose a PDF smaller than 50 MB.');
     }
+    if (!['encrypt','decrypt','repair'].includes(action)) throw new Error('Unknown PDF security operation.');
+    if (action === 'encrypt') validatePasswords(data.userPassword, data.ownerPassword);
+    if (action === 'decrypt' && (typeof data.password !== 'string' || !data.password || data.password.includes('\0'))) throw new Error('Enter a valid existing PDF password.');
+    if (action !== 'repair' && !new TextDecoder('latin1').decode(new Uint8Array(buffer, 0, Math.min(1024, buffer.byteLength))).includes('%PDF-')) throw new Error('Invalid PDF header.');
     const api = await getQpdfApi();
     const input = new Uint8Array(buffer);
     let result;
@@ -79,6 +90,7 @@ self.addEventListener('message', async event => {
     }
 
     const output = new Uint8Array(result.bytes);
+    if (output.length < 5 || output.length > 100 * 1024 * 1024 || String.fromCharCode(...output.subarray(0,5)) !== '%PDF-') throw new Error('Invalid PDF output or output exceeds 100 MB.');
     const transferable = output.slice().buffer;
     self.postMessage({
       requestId,

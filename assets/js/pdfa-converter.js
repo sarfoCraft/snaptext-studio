@@ -6,8 +6,8 @@
   const status = $('pdfaStatus');
   if (!fileInput || !run || !status) return;
 
-  const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-  const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs';
+  const PDFJS_WORKER_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs';
   const PDF_LIB_URL = 'https://esm.sh/@cantoo/pdf-lib@2.11.1?bundle&target=es2022';
   let pdfJsPromise;
   let pdfLibPromise;
@@ -24,20 +24,12 @@
       return Promise.resolve(window.pdfjsLib);
     }
     if (!pdfJsPromise) {
-      pdfJsPromise = new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = PDFJS_URL;
-        script.async = true;
-        script.crossOrigin = 'anonymous';
-        script.referrerPolicy = 'no-referrer';
-        script.onload = () => {
-          if (!window.pdfjsLib) return reject(new Error('The PDF reader library did not initialize.'));
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
-          resolve(window.pdfjsLib);
-        };
-        script.onerror = () => reject(new Error('Could not load the PDF reader library. Check your connection and try again.'));
-        document.head.append(script);
-      });
+      pdfJsPromise = import(PDFJS_URL).then(lib => {
+        if (!lib || typeof lib.getDocument !== 'function' || !lib.GlobalWorkerOptions) throw new Error('The PDF reader library did not initialize.');
+        lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+        window.pdfjsLib = lib;
+        return lib;
+      }).catch(error => { pdfJsPromise = undefined; throw error; });
     }
     return pdfJsPromise;
   }

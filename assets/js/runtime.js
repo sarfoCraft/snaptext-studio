@@ -15,11 +15,23 @@
   function busy(id, on, label) {
     var button = $(id);
     if (!button) return;
+    var progress = $(id + 'Progress');
     if (on) {
+      button.setAttribute('aria-busy', 'true');
+      if (!progress) {
+        progress = document.createElement('progress');
+        progress.id = id + 'Progress';
+        progress.className = 'wtd-conversion-progress';
+        progress.setAttribute('aria-label', 'Conversion in progress');
+        button.insertAdjacentElement('afterend', progress);
+      }
+      progress.hidden = false;
       if (!button.dataset.originalHtml) button.dataset.originalHtml = button.innerHTML;
       button.disabled = true;
       button.textContent = label || 'Working…';
     } else {
+      button.removeAttribute('aria-busy');
+      if (progress) progress.hidden = true;
       button.disabled = false;
       if (button.dataset.originalHtml) {
         button.innerHTML = button.dataset.originalHtml;
@@ -30,8 +42,8 @@
 
   var lazyLibraryPromises = Object.create(null);
   var lazyLibraryUrls = {
-    mammoth: 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js',
-    pdfjsLib: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+    mammoth: 'https://cdn.jsdelivr.net/npm/mammoth@1.13.1/mammoth.browser.min.js',
+    pdfjsLib: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs',
     PDFLib: 'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js',
     Tesseract: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
     JSZip: '/assets/vendor/jszip.min.js?v=20261129-v022speed1',
@@ -159,8 +171,18 @@
   async function loadPdfJs(file) {
     var pdfjs = await loadLibrary('pdfjsLib');
     if (config.pdfWorkerUrl) pdfjs.GlobalWorkerOptions.workerSrc = config.pdfWorkerUrl;
-    return pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+    var task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false });
+    try { return await task.promise; } catch (error) { try { await task.destroy(); } catch (_) {} throw error; }
   }
+
+  // Keep per-page allocations bounded; do not silently downsample or crop output.
+  function validatePdfViewport(view) {
+    var w = Math.ceil(view.width), h = Math.ceil(view.height);
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1 || h < 1 || w > 12000 || h > 12000 || w * h > 25000000) {
+      throw new Error('A PDF page exceeds the browser rendering limit (25 megapixels or 12,000 pixels per side). Try a smaller page.');
+    }
+  }
+  async function releasePdf(pdf) { if (pdf) { try { await pdf.destroy(); } catch (_) {} } }
 
   async function loadPdfLib(file) {
     var lib = await loadLibrary('PDFLib');
@@ -174,7 +196,7 @@
     minFiles = minFiles || 1;
     input.addEventListener('change', function () {
       var count = input.files ? input.files.length : 0;
-      button.disabled = count < minFiles;
+      button.disabled = button.getAttribute('aria-busy') === 'true' || count < minFiles;
       if (count) status(statusId, count + ' file' + (count === 1 ? '' : 's') + ' selected. Ready to process.');
       else status(statusId, 'Choose a file to begin.');
     });
@@ -245,6 +267,49 @@
   };
   window.WordToPDFTransfer = transfer;
 
+  // Bound the declared DOCX ZIP structure before invoking the document reader.
+  function inspectDocxArchive(buffer) {
+    var view = new DataView(buffer), size = view.byteLength;
+    function fail() { throw new Error('Invalid or unsupported DOCX archive. Save a new standard DOCX copy and retry.'); }
+    function u16(p) { return view.getUint16(p, true); }
+    function u32(p) { return view.getUint32(p, true); }
+    if (size < 22) fail();
+    var end = -1;
+    for (var p = size - 22; p >= Math.max(0, size - 65557); p--) {
+      if (u32(p) === 0x06054b50 && p + 22 + u16(p + 20) === size) { end = p; break; }
+    }
+    if (end < 0 || u16(end + 4) || u16(end + 6) || u16(end + 8) !== u16(end + 10)) fail();
+    var count = u16(end + 10), length = u32(end + 12), start = u32(end + 16);
+    if (!count || count > 4096 || start + length !== end) fail();
+    var pos = start, total = 0, names = new Set(), ranges = [];
+    var decoder = new TextDecoder('utf-8', {fatal:true});
+    for (var i = 0; i < count; i++) {
+      if (pos + 46 > end || u32(pos) !== 0x02014b50) fail();
+      var flags = u16(pos + 8), method = u16(pos + 10), compressed = u32(pos + 20), expanded = u32(pos + 24);
+      var nameLen = u16(pos + 28), extraLen = u16(pos + 30), commentLen = u16(pos + 32), local = u32(pos + 42);
+      var next = pos + 46 + nameLen + extraLen + commentLen;
+      if (!nameLen || next > end || u16(pos + 34) || flags & 0x2041 || (method !== 0 && method !== 8)) fail();
+      if (compressed === 0xffffffff || expanded === 0xffffffff || local === 0xffffffff || (method === 0 && compressed !== expanded)) fail();
+      total += expanded;
+      if (total > 128 * 1024 * 1024) throw new Error('DOCX expanded size exceeds the 128 MB browser safety limit. Reduce embedded images or split the document.');
+      var nameBytes = new Uint8Array(buffer, pos + 46, nameLen), name;
+      try { name = decoder.decode(nameBytes); } catch (_) { fail(); }
+      if (name.startsWith('/') || /[\\\u0000-\u001f]/.test(name) || name.split('/').some(function (part) { return part === '..' || part === '.'; }) || names.has(name)) fail();
+      names.add(name);
+      if (local + 30 > start || u32(local) !== 0x04034b50 || u16(local + 6) !== flags || u16(local + 8) !== method || u16(local + 26) !== nameLen) fail();
+      var dataStart = local + 30 + nameLen + u16(local + 28), dataEnd = dataStart + compressed;
+      if (dataStart > start || dataEnd > start) fail();
+      for (var j = 0; j < nameLen; j++) if (view.getUint8(local + 30 + j) !== nameBytes[j]) fail();
+      if (!(flags & 8) && (u32(local + 18) !== compressed || u32(local + 22) !== expanded)) fail();
+      ranges.push([local, dataEnd]);
+      pos = next;
+    }
+    ranges.sort(function (a,b) { return a[0] - b[0]; });
+    for (var k = 1; k < ranges.length; k++) if (ranges[k][0] < ranges[k - 1][1]) fail();
+    if (pos !== end || !names.has('[Content_Types].xml') || !names.has('word/document.xml') || !names.has('_rels/.rels')) fail();
+    return buffer;
+  }
+
   function initWordToPdf() {
     var input = $('wordPdfInput');
     var button = $('wordPdfBtn');
@@ -258,18 +323,23 @@
 
     button.addEventListener('click', async function () {
       var file = input.files && input.files[0];
-      if (!file) return;
+      if (!file || button.disabled) return;
       var printWindow = window.open('', '_blank');
       if (!printWindow) {
         status('wordPdfStatus', 'Allow pop-ups for this site, then try again.', 'error');
         return;
       }
+      busy('wordPdfBtn', true, 'Preparing document…');
+      input.disabled = true;
       try {
+        status('wordPdfStatus', 'Validating DOCX file…');
         await validateFileContent(file, ['docx'], 25 * 1024 * 1024);
-        busy('wordPdfBtn', true, 'Preparing document…');
-        status('wordPdfStatus', 'Reading DOCX content…');
+        var docxBuffer = inspectDocxArchive(await file.arrayBuffer());
+        status('wordPdfStatus', 'Loading document reader…');
         var mammoth = await loadLibrary('mammoth');
-        var result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, { externalFileAccess: false, includeEmbeddedStyleMap: false });
+        status('wordPdfStatus', 'Reading DOCX content…');
+        var result = await mammoth.convertToHtml({ arrayBuffer: docxBuffer }, { externalFileAccess: false, includeEmbeddedStyleMap: false });
+        status('wordPdfStatus', 'Preparing print layout…');
         var safeHtml = sanitizeDocumentHtml(result.value || '');
         if (!safeHtml.trim()) throw new Error('No readable document content was found in this DOCX file.');
         var title = escapeHtml(file.name.replace(/\.docx$/i, '') || 'Word document');
@@ -291,7 +361,9 @@
         if (printWindow && !printWindow.closed) printWindow.close();
         status('wordPdfStatus', error.message || 'Could not convert this DOCX file.', 'error');
       } finally {
+        input.disabled = false;
         busy('wordPdfBtn', false);
+        button.disabled = !(input.files && input.files[0]);
       }
     });
   }
@@ -352,13 +424,17 @@
     if (!button) return;
     button.addEventListener('click', async function () {
       var file = $('pdfWordInput').files && $('pdfWordInput').files[0];
-      if (!file) return;
+      if (!file || button.disabled) return;
+      var pdf = null, activeCanvas = null;
+      var input = $('pdfWordInput');
+      input.disabled = true;
+      busy('pdfWordBtn', true, 'Validating PDF…');
       var ocrWorker = null;
       try {
         await validateFileContent(file, ['pdf'], 50 * 1024 * 1024);
         busy('pdfWordBtn', true, 'Extracting text…');
         status('pdfWordStatus', 'Opening PDF pages…');
-        var pdf = await loadPdfJs(file);
+        pdf = await loadPdfJs(file);
         if (pdf.numPages > 100) throw new Error('This PDF has more than 100 pages. Split it into smaller files before converting.');
         var docx = await loadLibrary('docx');
         var paragraphs = [];
@@ -399,6 +475,7 @@
               }
               status('pdfWordStatus', 'Running OCR on scanned or mixed-content page ' + pageNo + ' of ' + pdf.numPages + '…');
               var viewport = page.getViewport({ scale: 1.5 });
+              validatePdfViewport(viewport);
               canvas = document.createElement('canvas');
               canvas.width = Math.ceil(viewport.width);
               canvas.height = Math.ceil(viewport.height);
@@ -417,6 +494,7 @@
               if (canvas) { canvas.width = 0; canvas.height = 0; }
             }
           }
+          if (page.cleanup) page.cleanup();
           if (lines.length) foundText = true;
           if (pageNo > 1) {
             paragraphs.push(new docx.Paragraph({
@@ -440,7 +518,11 @@
         if (ocrWorker) {
           try { await ocrWorker.terminate(); } catch (e) {}
         }
+        if (activeCanvas) { activeCanvas.width = 0; activeCanvas.height = 0; }
+        await releasePdf(pdf);
+        input.disabled = false;
         busy('pdfWordBtn', false);
+        button.disabled = !input.files.length;
       }
     });
   }
@@ -451,11 +533,15 @@
     if (!button) return;
     button.addEventListener('click', async function () {
       var file = $('pdfImagesInput').files && $('pdfImagesInput').files[0];
-      if (!file) return;
+      if (!file || button.disabled) return;
+      var pdf = null, activeCanvas = null;
+      var input = $('pdfImagesInput');
+      input.disabled = true;
+      busy('pdfImagesBtn', true, 'Validating PDF…');
       try {
         await validateFileContent(file, ['pdf'], 50 * 1024 * 1024);
         busy('pdfImagesBtn', true, 'Rendering pages…');
-        var pdf = await loadPdfJs(file);
+        pdf = await loadPdfJs(file);
         if (pdf.numPages > 150) throw new Error('This PDF has more than 150 pages. Split it into smaller files first.');
         var JSZip = await loadLibrary('JSZip');
         var zip = new JSZip();
@@ -463,18 +549,25 @@
           status('pdfImagesStatus', 'Rendering page ' + i + ' of ' + pdf.numPages + '…');
           var page = await pdf.getPage(i);
           var viewport = page.getViewport({ scale: 1.5 });
-          var canvas = document.createElement('canvas');
+          validatePdfViewport(viewport);
+          var canvas = activeCanvas = document.createElement('canvas');
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
           await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
           zip.file('page-' + String(i).padStart(3, '0') + '.png', await canvasBlob(canvas));
+          canvas.width = 0; canvas.height = 0; activeCanvas = null;
+          if (page.cleanup) page.cleanup();
         }
         downloadBlob(await zip.generateAsync({ type: 'blob' }), safeName(file.name) + '-pages.zip');
         status('pdfImagesStatus', pdf.numPages + ' page images exported.', 'success');
       } catch (error) {
         status('pdfImagesStatus', error.message || 'Could not export PDF pages.', 'error');
       } finally {
+        if (activeCanvas) { activeCanvas.width = 0; activeCanvas.height = 0; }
+        await releasePdf(pdf);
+        input.disabled = false;
         busy('pdfImagesBtn', false);
+        button.disabled = !input.files.length;
       }
     });
   }
@@ -521,8 +614,11 @@
     var button = $('mergePdfBtn');
     if (!button) return;
     button.addEventListener('click', async function () {
-      var files = Array.from(($('mergePdfInput').files || []));
-      if (files.length < 2) return;
+      var input = $('mergePdfInput');
+      var files = Array.from(input.files || []);
+      if (button.disabled || files.length < 2) return;
+      input.disabled = true;
+      busy('mergePdfBtn', true, 'Validating PDFs…');
       try {
         if (files.length > 20) throw new Error('Choose 20 PDFs or fewer at a time.');
         validateBatchSize(files, MAX_MERGE_BYTES, 'Selected PDFs');
@@ -534,7 +630,9 @@
           await validateFileContent(files[i], ['pdf'], 50 * 1024 * 1024);
           status('mergePdfStatus', 'Adding file ' + (i + 1) + ' of ' + files.length + '…');
           var source = await PDFDocument.load(await files[i].arrayBuffer(), { ignoreEncryption: false });
-          totalPages += source.getPageCount();
+          var count = source.getPageCount();
+          if (!Number.isSafeInteger(count) || count < 1) throw new Error('A selected PDF contains no usable pages.');
+          totalPages += count;
           if (totalPages > 300) throw new Error('These PDFs contain more than 300 pages combined. Merge fewer pages at a time.');
           var pages = await merged.copyPages(source, source.getPageIndices());
           pages.forEach(function (page) { merged.addPage(page); });
@@ -545,12 +643,16 @@
       } catch (error) {
         status('mergePdfStatus', error.message || 'Could not merge these PDFs. Password-protected files may not work.', 'error');
       } finally {
+        input.disabled = false;
         busy('mergePdfBtn', false);
+        button.disabled = input.files.length < 2;
       }
     });
   }
 
   function parsePageSelection(raw, pageCount) {
+    if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 300) throw new Error('Use a PDF with 1 to 300 pages.');
+    if (raw.length > 4000) throw new Error('Page selection is too long.');
     if (!raw.trim()) return Array.from({ length: pageCount }, function (_, index) { return index; });
     var selected = new Set();
     raw.split(',').forEach(function (part) {
@@ -572,14 +674,18 @@
     var button = $('splitPdfBtn');
     if (!button) return;
     button.addEventListener('click', async function () {
-      var file = $('splitPdfInput').files && $('splitPdfInput').files[0];
-      if (!file) return;
+      var input = $('splitPdfInput'), pagesInput = $('splitPagesInput');
+      var file = input.files && input.files[0];
+      if (!file || button.disabled) return;
+      var range = pagesInput ? pagesInput.value : '';
+      input.disabled = true;
+      if (pagesInput) pagesInput.disabled = true;
+      busy('splitPdfBtn', true, 'Validating PDF…');
       try {
         await validateFileContent(file, ['pdf'], 50 * 1024 * 1024);
         busy('splitPdfBtn', true, 'Extracting pages…');
         var source = await loadPdfLib(file);
-        var pagesInput = $('splitPagesInput');
-        var indices = parsePageSelection(pagesInput ? pagesInput.value : '', source.getPageCount());
+        var indices = parsePageSelection(range, source.getPageCount());
         var output = await (await loadLibrary('PDFLib')).PDFDocument.create();
         var copied = await output.copyPages(source, indices);
         copied.forEach(function (page) { output.addPage(page); });
@@ -589,7 +695,10 @@
       } catch (error) {
         status('splitPdfStatus', error.message || 'Could not split this PDF.', 'error');
       } finally {
+        input.disabled = false;
+        if (pagesInput) pagesInput.disabled = false;
         busy('splitPdfBtn', false);
+        button.disabled = !input.files.length;
       }
     });
   }
@@ -604,21 +713,29 @@
     if (!button) return;
     button.addEventListener('click', async function () {
       var file = $('compressPdfInput').files && $('compressPdfInput').files[0];
-      if (!file) return;
+      if (!file || button.disabled) return;
+      var pdf = null, activeCanvas = null;
+      var input = $('compressPdfInput');
+      var quality = Number(slider ? slider.value : 65) / 100;
+      input.disabled = true;
+      if (slider) slider.disabled = true;
+      busy('compressPdfBtn', true, 'Validating PDF…');
       try {
         await validateFileContent(file, ['pdf'], 50 * 1024 * 1024);
         busy('compressPdfBtn', true, 'Rendering pages…');
-        var pdf = await loadPdfJs(file);
-        if (pdf.numPages > 80) throw new Error('This PDF has more than 80 pages. Split it into smaller files first.');
+        pdf = await loadPdfJs(file);
+        if (!Number.isSafeInteger(pdf.numPages) || pdf.numPages < 1 || pdf.numPages > 80) throw new Error('This PDF has more than 80 pages. Split it into smaller files first.');
         var PDFDocument = (await loadLibrary('PDFLib')).PDFDocument;
         var output = await PDFDocument.create();
-        var quality = Number(slider ? slider.value : 65) / 100;
+        if (!Number.isFinite(quality) || quality < .35 || quality > .9) throw new Error('Choose a quality between 35% and 90%.');
+        var encodedTotal = 0;
         for (var pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
           status('compressPdfStatus', 'Optimizing page ' + pageNo + ' of ' + pdf.numPages + '…');
           var page = await pdf.getPage(pageNo);
           var base = page.getViewport({ scale: 1 });
           var view = page.getViewport({ scale: 1.2 });
-          var canvas = document.createElement('canvas');
+          validatePdfViewport(view);
+          var canvas = activeCanvas = document.createElement('canvas');
           canvas.width = Math.ceil(view.width);
           canvas.height = Math.ceil(view.height);
           var ctx = canvas.getContext('2d');
@@ -626,19 +743,29 @@
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           await page.render({ canvasContext: ctx, viewport: view, background: '#ffffff' }).promise;
           var jpeg = await canvasBlob(canvas, 'image/jpeg', quality);
+          if (jpeg.type !== 'image/jpeg') throw new Error('JPEG encoding is unavailable.');
+          encodedTotal += jpeg.size;
+          if (encodedTotal > 100 * 1024 * 1024) throw new Error('Rendered images exceed the 100 MB processing budget. Split the PDF first.');
           var image = await output.embedJpg(await jpeg.arrayBuffer());
           var outPage = output.addPage([base.width, base.height]);
           outPage.drawImage(image, { x: 0, y: 0, width: base.width, height: base.height });
+          canvas.width = 0; canvas.height = 0; activeCanvas = null;
+          if (page.cleanup) page.cleanup();
         }
         var bytes = await output.save({ useObjectStreams: true });
         var blob = new Blob([bytes], { type: 'application/pdf' });
         downloadBlob(blob, safeName(file.name) + '-compressed.pdf');
         var change = Math.round((1 - blob.size / file.size) * 100);
-        status('compressPdfStatus', change > 0 ? 'New file is about ' + change + '% smaller. Text is now image-based.' : 'Export complete, but the file did not become smaller. Text is now image-based.', change > 0 ? 'success' : '');
+        status('compressPdfStatus', change > 0 ? 'New file is about ' + change + '% smaller. Text is now image-based; links, annotations and forms are not preserved.' : 'Export complete, but the file did not become smaller. Text is now image-based; links, annotations and forms are not preserved.', change > 0 ? 'success' : '');
       } catch (error) {
         status('compressPdfStatus', error.message || 'Could not compress this PDF.', 'error');
       } finally {
+        if (activeCanvas) { activeCanvas.width = 0; activeCanvas.height = 0; }
+        await releasePdf(pdf);
+        input.disabled = false;
+        if (slider) slider.disabled = false;
         busy('compressPdfBtn', false);
+        button.disabled = !input.files.length;
       }
     });
   }
@@ -776,6 +903,29 @@
     });
   }
 
+  function ocrDeadline(promise, ms, message, late) {
+    return new Promise(function(resolve,reject) {
+      var expired=false;
+      var timer=setTimeout(function(){expired=true;reject(new Error(message));},ms);
+      Promise.resolve(promise).then(function(value){clearTimeout(timer);if(expired){if(late)late(value);}else resolve(value);},function(error){clearTimeout(timer);if(!expired)reject(error);});
+    });
+  }
+  async function stopOcrWorker(w) {
+    if(w)try { await ocrDeadline(Promise.resolve().then(function(){return w.terminate();}), 3000, 'OCR cleanup timed out.'); } catch (_) {}
+  }
+  async function createOcrWorker(language, logger) {
+    var lib=await ocrDeadline(loadLibrary('Tesseract'),60000,'OCR engine loading timed out. Check your connection and retry.');
+    var active=true;
+    try { return await ocrDeadline(lib.createWorker(language,1,{logger:function(m){if(active)logger(m);}}),90000,'OCR language loading timed out. Retry with a supported language.',stopOcrWorker); }
+    catch(e){active=false;throw e;}
+  }
+  function recognizeOcr(w,image) { return ocrDeadline(w.recognize(image),120000,'OCR timed out. Try a smaller or clearer image.'); }
+  function boundedOcrText(result) {
+    var text=result?.data?.text;
+    if(typeof text!=='string')throw new Error('Invalid OCR response. Please retry.');
+    if(text.length>500000)throw new Error('OCR output exceeds the supported text limit. Use smaller images.');
+    return text.trim();
+  }
   function initBatchOcr() {
     addFileChange('batchOcrInput', 'batchOcrBtn', 'batchOcrStatus');
     var button = $('batchOcrBtn');
@@ -798,18 +948,17 @@
           totalPixels += await validateImageFile(files[checkIndex], 20 * 1024 * 1024);
           if (totalPixels > MAX_BATCH_IMAGE_PIXELS) throw new Error('Selected images exceed the combined 100 megapixel limit.');
         }
-        var tesseract = await loadLibrary('Tesseract');
-        var language = $('batchOcrLanguage').value;
-        worker = await tesseract.createWorker(language, 1, {
-          logger: function (message) {
-            if (message.status === 'recognizing text') status('batchOcrStatus', 'Reading image… ' + Math.round((message.progress || 0) * 100) + '%');
-          }
+        var language = languageInput.value;
+        worker = await createOcrWorker(language, function(message) {
+          if (running && message.status === 'recognizing text') status('batchOcrStatus', 'Reading image… ' + Math.round((message.progress || 0) * 100) + '%');
         });
-        var output = [], anyText = false;
+        var output = [], anyText = false, totalChars = 0;
         for (var i = 0; i < files.length; i++) {
           status('batchOcrStatus', 'Scanning ' + (i + 1) + ' of ' + files.length + ': ' + files[i].name);
-          var result = await worker.recognize(files[i]);
-          var text = (result.data.text || '').trim();
+          var result = await recognizeOcr(worker,files[i]);
+          var text = boundedOcrText(result);
+          totalChars += text.length;
+          if(totalChars>1000000)throw new Error('Combined OCR output exceeds one million characters. Scan fewer images.');
           if (text) anyText = true;
           output.push('===== ' + files[i].name + ' =====\n' + (text || '[No readable text found]'));
         }
@@ -820,9 +969,7 @@
         clearBatch();
         status('batchOcrStatus', error.message || 'Batch OCR could not finish.', 'error');
       } finally {
-        if (worker) {
-          try { await worker.terminate(); } catch (e) {}
-        }
+        await stopOcrWorker(worker);
         running = false; input.disabled = false; languageInput.disabled = false;
         busy('batchOcrBtn', false); button.disabled = !input.files.length;
       }
@@ -938,7 +1085,7 @@
       cleanTextBtn: $('cleanTextBtn'), copyBtn: $('copyBtn'), downloadTxtBtn: $('downloadTxtBtn'),
       clearTextBtn: $('clearTextBtn'), pdfBtn: $('pdfBtn'), resetBtn: $('resetBtn'), toast: $('toast')
     };
-    var currentFile = null, currentUrl = null, worker = null, workerLanguage = '', working = false, toastTimer = null;
+    var currentFile = null, currentUrl = null, worker = null, workerLanguage = '', working = false, toastTimer = null, selection = 0, validating = false, scanId = 0;
 
     function toast(message) {
       if (!els.toast) return;
@@ -955,7 +1102,7 @@
       var hasText = !!trimmed;
       els.emptyHint.classList.toggle('hidden', hasText);
       ['cleanTextBtn', 'copyBtn', 'downloadTxtBtn', 'clearTextBtn', 'pdfBtn'].forEach(function (id) {
-        if ($(id)) $(id).disabled = !hasText;
+        if ($(id)) $(id).disabled = working || !hasText;
       });
     }
     function editorStatus(message, success) {
@@ -972,18 +1119,26 @@
     }
     function setBusy(value) {
       working = value;
-      els.ocrBtn.disabled = value || !currentFile;
+      els.ocrBtn.disabled = value || validating || !currentFile;
+      input.disabled = value;
+      els.textOutput.readOnly = value;
+      [els.removeImageBtn,els.resetBtn,els.languageSelect,els.enhanceToggle].forEach(function(el){if(el)el.disabled=value;});
+      updateCounts();
       els.ocrBtnText.textContent = value ? 'Extracting text…' : 'Extract text from image';
       [els.browseBtn, els.pasteBtn, els.captureBtn].forEach(function (button) { if (button) button.disabled = value; });
     }
     async function setImage(file) {
-      if (!file) return;
+      if (!file || working) return;
+      var stamp=++selection;
+      validating=true; els.ocrBtn.disabled=true;
       try {
         await validateImageFile(file, 20 * 1024 * 1024);
       } catch (error) {
-        toast(error.message || 'Choose a valid image file.');
+        if(stamp===selection){validating=false;els.ocrBtn.disabled=!currentFile;toast(error.message || 'Choose a valid image file.');}
         return;
       }
+      if(stamp!==selection || working)return;
+      validating=false;
       currentFile = file;
       if (currentUrl) URL.revokeObjectURL(currentUrl);
       currentUrl = URL.createObjectURL(file);
@@ -993,10 +1148,12 @@
       els.previewWrap.classList.remove('hidden');
       els.dropzone.classList.add('has-image');
       els.ocrBtn.disabled = working;
-      editorStatus('Image ready to scan');
+      editorStatus(els.textOutput.value.trim() ? 'New image ready. Editor contains previous text until a new scan succeeds.' : 'Image ready to scan');
       els.confidenceLabel.textContent = 'Not scanned yet';
     }
     function removeImage() {
+      if(working)return;
+      ++selection; validating=false;
       currentFile = null;
       if (currentUrl) URL.revokeObjectURL(currentUrl);
       currentUrl = null;
@@ -1004,7 +1161,8 @@
       els.previewWrap.classList.add('hidden');
       input.value = '';
       els.ocrBtn.disabled = true;
-      editorStatus('Waiting for an image');
+      editorStatus(els.textOutput.value.trim() ? 'Image removed. Previous text is still in the editor.' : 'Waiting for an image');
+      els.confidenceLabel.textContent = 'Not scanned yet';
     }
     async function preprocess(file) {
       if (!els.enhanceToggle || !els.enhanceToggle.checked) return file;
@@ -1014,11 +1172,11 @@
       var canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      try {
       var ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      if (bitmap.close) bitmap.close();
       var frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
       var pixels = frame.data;
       for (var i = 0; i < pixels.length; i += 4) {
@@ -1027,50 +1185,46 @@
         pixels[i] = pixels[i + 1] = pixels[i + 2] = adjusted;
       }
       ctx.putImageData(frame, 0, 0);
-      return canvasBlob(canvas, 'image/png');
+      return await canvasBlob(canvas, 'image/png');
+      } finally { if(bitmap.close)bitmap.close();canvas.width=canvas.height=1; }
     }
     async function getWorker(language) {
-      var Tesseract = await loadLibrary('Tesseract');
-      if (worker && workerLanguage === language) return worker;
-      if (worker) {
-        await worker.terminate();
-        worker = null;
-        workerLanguage = '';
-      }
-      worker = await Tesseract.createWorker(language, 1, {
-        logger: function (message) {
+      var stamp=scanId;
+      worker = await createOcrWorker(language,function (message) {
+          if(!working||stamp!==scanId)return;
           if (message.status === 'loading tesseract core') progress(5, 'Loading OCR engine…');
           else if (message.status === 'loading language traineddata') progress(18, 'Loading language data…');
           else if (message.status === 'recognizing text') progress(35 + (message.progress || 0) * 62, 'Reading your image…');
-        }
       });
       workerLanguage = language;
       return worker;
     }
     async function extract() {
-      if (!currentFile || working) return;
+      if (!currentFile || working || validating) return;
+      var stamp=++scanId;
       try {
         setBusy(true);
         els.confidenceLabel.textContent = 'Scanning…';
         editorStatus('Reading image…');
         var image = await preprocess(currentFile);
         var ocrWorker = await getWorker(els.languageSelect.value);
-        var result = await ocrWorker.recognize(image);
-        var text = (result.data.text || '').trim();
+        var result = await recognizeOcr(ocrWorker,image);
+        var text = boundedOcrText(result);
         els.textOutput.value = text;
         updateCounts();
-        var confidence = Math.round(result.data.confidence || 0);
+        var confidence = Math.max(0,Math.min(100,Math.round(Number(result.data.confidence)||0)));
         els.confidenceLabel.textContent = 'OCR confidence: ' + confidence + '%';
         editorStatus(text ? 'Text extracted successfully' : 'No readable text found', !!text);
         progress(100, text ? 'Extraction complete' : 'Scan complete');
         toast(text ? 'Text extracted. Review the result.' : 'No readable text found. Try a clearer image or another language.');
       } catch (error) {
-        editorStatus('Could not complete the scan');
+        editorStatus(els.textOutput.value.trim() ? 'Scan failed. Previous text retained.' : 'Could not complete the scan');
         els.confidenceLabel.textContent = 'Scan failed';
         toast(error.message || 'OCR could not complete.');
       } finally {
+        await stopOcrWorker(worker);worker=null;workerLanguage='';
         setBusy(false);
-        window.setTimeout(function () { els.progressWrap.classList.add('hidden'); }, 1500);
+        window.setTimeout(function () { if(!working&&stamp===scanId)els.progressWrap.classList.add('hidden'); }, 1500);
       }
     }
     function cleanText() {
@@ -1159,7 +1313,7 @@
 
     els.browseBtn.addEventListener('click', function (event) { event.stopPropagation(); input.click(); });
     els.dropzone.addEventListener('click', function (event) {
-      if (!event.target.closest('#browseBtn')) input.click();
+      if (!working && !event.target.closest('#browseBtn')) input.click();
     });
     input.addEventListener('change', function () { chooseFile(input.files && input.files[0]); });
     els.dropzone.addEventListener('dragover', function (event) { event.preventDefault(); els.dropzone.classList.add('dragover'); });
@@ -1199,7 +1353,7 @@
     updateCounts();
     window.addEventListener('beforeunload', function () {
       if (currentUrl) URL.revokeObjectURL(currentUrl);
-      if (worker) worker.terminate();
+      if (worker) stopOcrWorker(worker);
     });
   }
 

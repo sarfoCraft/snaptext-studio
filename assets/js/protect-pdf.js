@@ -22,6 +22,9 @@
   }
   function update() {
     run.disabled = !valid() || run.dataset.busy === 'true';
+    if (valid() && run.dataset.busy !== 'true' && window.WordToPDFPdfSecurity) {
+      try { window.WordToPDFPdfSecurity.validatePasswords(user.value, owner.value); if (status.dataset.passwordError === 'true') { say('Passwords are ready. Select Protect PDF to continue.'); delete status.dataset.passwordError; } } catch (error) { say(error.message, 'error'); status.dataset.passwordError = 'true'; run.disabled = true; }
+    }
   }
   const controls = [fileInput, user, userConfirm, owner, ownerConfirm,
     $('protectAllowPrint'), $('protectAllowCopy'), $('protectAllowModify'), $('protectAllowAnnotate')].filter(Boolean);
@@ -35,6 +38,7 @@
   run.addEventListener('click', async () => {
     if (!valid() || run.dataset.busy === 'true') return;
     const file = fileInput.files[0];
+    try { window.WordToPDFPdfSecurity?.validatePasswords(user.value, owner.value); } catch (error) { say(error.message, 'error'); return; }
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     if (ext !== 'pdf' && file.type !== 'application/pdf') {
       say('Choose a PDF file.', 'error'); return;

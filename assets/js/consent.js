@@ -36,8 +36,8 @@
     addStyles();
     var banner = document.getElementById('wtd-consent-banner');
     if (!banner) {
-      banner = document.createElement('section'); banner.id = 'wtd-consent-banner'; banner.setAttribute('role', 'dialog'); banner.setAttribute('aria-label', 'Advertising choices');
-      var title = document.createElement('strong'); title.textContent = 'Your advertising choices';
+      banner = document.createElement('section'); banner.id = 'wtd-consent-banner'; banner.setAttribute('role', 'dialog'); banner.setAttribute('aria-label', 'Privacy choices');
+      var title = document.createElement('strong'); title.textContent = 'Your privacy choices';
       var copy = document.createElement('p'); copy.textContent = 'WordToPDF uses optional analytics to improve the free tools. Advertising and browser push notifications are paused during the advertising review. Choose your preferences.';
       var actions = document.createElement('div'); actions.className = 'wtd-consent-actions';
       actions.appendChild(button('Allow optional analytics', 'primary', function () { state.ads = 'no'; state.analytics = 'yes'; save(); banner.hidden = true; notify(); }));
@@ -47,8 +47,8 @@
     }
     var panel = document.getElementById('wtd-consent-panel');
     if (!panel) {
-      panel = document.createElement('section'); panel.id = 'wtd-consent-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Manage advertising preferences');
-      var title2 = document.createElement('strong'); title2.textContent = 'Manage advertising preferences';
+      panel = document.createElement('section'); panel.id = 'wtd-consent-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Manage privacy preferences');
+      var title2 = document.createElement('strong'); title2.textContent = 'Manage privacy preferences';
       var copy2 = document.createElement('p'); copy2.textContent = 'Advertising and browser push notifications are currently paused. Analytics remains optional.';
       var actions2 = document.createElement('div'); actions2.className = 'wtd-consent-actions';
       actions2.appendChild(button('Reject advertising', '', function () { state.ads = 'no'; state.push = 'no'; save(); banner.hidden = true; panel.hidden = true; notify(); }));
@@ -59,7 +59,7 @@
       panel.append(title2, copy2, actions2); document.body.appendChild(panel);
     }
     var choices = document.getElementById('wtd-ad-choices');
-    if (!choices) { choices = button('Ad choices', '', function () { panel.hidden = false; }); choices.id = 'wtd-ad-choices'; document.body.appendChild(choices); }
+    if (!choices) { choices = button('Privacy choices', '', function () { panel.hidden = false; }); choices.id = 'wtd-ad-choices'; choices.setAttribute('aria-label', 'Open privacy choices'); document.body.appendChild(choices); }
     banner.hidden = state.ads !== null;
   }
 

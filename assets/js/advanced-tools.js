@@ -10,8 +10,8 @@
   const mode = doc.body && doc.body.dataset.advancedTool;
   if (!mode) return;
   const MB = 1024 * 1024;
-  const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-  const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs';
+  const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs';
   let busy = false;
   const say = (message, error) => {
     const node = $('advancedStatus');
@@ -37,6 +37,10 @@
   function loadScript(key, src, globalName) {
     if (root.WordToPDFLibraries) return root.WordToPDFLibraries.load(globalName, src);
     if (root[globalName]) return Promise.resolve(root[globalName]);
+    if (globalName === 'pdfjsLib') {
+      scripts[key] = import(src).then(lib => { if (!lib || typeof lib.getDocument !== 'function') throw new Error('PDF.js did not initialize.'); lib.GlobalWorkerOptions.workerSrc = src.replace(/pdf\.mjs(?:\?.*)?$/, 'pdf.worker.mjs'); root.pdfjsLib = lib; return lib; }).catch(error => { delete scripts[key]; throw error; });
+      return scripts[key];
+    }
     if (scripts[key]) return scripts[key];
     scripts[key] = new Promise((resolve, reject) => {
       const s = doc.createElement('script'); s.src = src; s.async = true; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer';
@@ -143,25 +147,46 @@
     hash ^= password.length; hash ^= 0xCE4B;
     return (hash & 0xffff).toString(16).toUpperCase().padStart(4, '0');
   }
+  function validateOfficeArchive(zip, maxEntries=2500) {
+    const entries=Object.values(zip.files);let total=0;
+    if(entries.length>maxEntries)throw Error('Office archive contains too many entries.');
+    for(const e of entries){
+      if(e.unsafeOriginalName&&e.unsafeOriginalName!==e.name)throw Error('Invalid Office archive path.');
+      if(e.dir)continue;
+      const n=e._data?.uncompressedSize;
+      if(!Number.isSafeInteger(n)||n<0||n>32*MB||(total+=n)>100*MB)throw Error('Office archive exceeds expansion limits.');
+    }
+  }
+  async function readOfficeXml(zip,path){
+    const e=zip.file(path);if(!e)throw Error('Required Office part is missing: '+path);
+    if(e._data.uncompressedSize>8*MB)throw Error('Office XML exceeds 8 MB.');
+    const raw=await e.async('string');if(raw.length>8*MB)throw Error('Office XML exceeds 8 MB.');
+    if(/<!DOCTYPE|<!ENTITY/i.test(raw))throw Error('Unsupported Office XML declarations.');
+    return xmlDoc(raw);
+  }
+  const S_NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  async function readWorksheet(zip,path){const x=await readOfficeXml(zip,path);if(x.documentElement.namespaceURI!==S_NS||x.documentElement.localName!=='worksheet'||nodes(x,S_NS,'sheetData').length!==1)throw Error('Invalid worksheet XML.');return x;}
   async function loadWorkbook(file) {
     checkFile(file, ['xlsx'], 20 * MB);
     const JSZip = await getZip(), zip = await JSZip.loadAsync(file);
-    if (Object.keys(zip.files).length > 2500) throw new Error('This workbook contains too many archive entries.');
+    validateOfficeArchive(zip);
+    if(Object.keys(zip.files).some(n=>/^_xmlsignatures\//i.test(n)))throw Error('Digitally signed workbooks are not modified because rewriting invalidates signatures.');
     if (!zip.file('xl/workbook.xml') || !zip.file('xl/_rels/workbook.xml.rels')) throw new Error('This is not a supported, unencrypted XLSX workbook.');
-    const wb = xmlDoc(await zip.file('xl/workbook.xml').async('string'));
-    const rels = xmlDoc(await zip.file('xl/_rels/workbook.xml.rels').async('string'));
+    const wb=await readOfficeXml(zip,'xl/workbook.xml'),rels=await readOfficeXml(zip,'xl/_rels/workbook.xml.rels');
+    if(wb.documentElement.namespaceURI!==S_NS||wb.documentElement.localName!=='workbook')throw Error('Invalid workbook XML.');
     const sheets = nodes(wb, 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', 'sheet');
     if (!sheets.length || sheets.length > 30) throw new Error('This workflow supports 1 to 30 worksheets.');
     const paths = [];
     for (const sheet of sheets) {
       const rid = sheet.getAttributeNS(R_NS, 'id') || sheet.getAttribute('r:id');
       const rel = nodes(rels, 'http://schemas.openxmlformats.org/package/2006/relationships', 'Relationship').find(x => x.getAttribute('Id') === rid);
-      if (!rel || rel.getAttribute('TargetMode') === 'External') throw new Error('Workbook contains an unsupported sheet relationship.');
+      if (!rel || rel.getAttribute('TargetMode') === 'External' || !/\/worksheet$/.test(rel.getAttribute('Type')||'')) throw new Error('Workbook contains an unsupported sheet relationship.');
       let path = rel.getAttribute('Target') || '';
       path = path.startsWith('/') ? path.slice(1) : 'xl/' + path.replace(/^\.\//, '');
       path = path.replace(/^xl\/\.\//, 'xl/');
       const normalized = []; for (const part of path.split('/')) { if (!part || part === '.') continue; if (part === '..') normalized.pop(); else normalized.push(part); } path = normalized.join('/');
       if (!/^xl\/worksheets\/[\w.-]+\.xml$/.test(path) || !zip.file(path)) throw new Error('Unsupported worksheet path.');
+      if(paths.includes(path))throw Error('Duplicate worksheet relationship.');
       paths.push(path);
     }
     return { JSZip, zip, wb, paths };
@@ -173,14 +198,14 @@
     if (password !== confirm) throw new Error('The passwords do not match.');
     const data = await loadWorkbook(file), hash = excelPasswordHash(password);
     for (const path of data.paths) {
-      const x = xmlDoc(await data.zip.file(path).async('string'));
+      const x=await readWorksheet(data.zip,path);
       const rootEl = x.documentElement;
       const old = nodes(x, 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', 'sheetProtection')[0];
       if (old) throw new Error('At least one worksheet is already protected. Use Unlock Excel Worksheets with its existing password first. No output was created.');
       const protection = x.createElementNS(rootEl.namespaceURI, 'sheetProtection');
       protection.setAttribute('password', hash); protection.setAttribute('sheet', '1'); protection.setAttribute('objects', '1'); protection.setAttribute('scenarios', '1');
-      const sheetData = nodes(x, rootEl.namespaceURI, 'sheetData')[0];
-      if (sheetData && sheetData.nextSibling) rootEl.insertBefore(protection, sheetData.nextSibling); else rootEl.appendChild(protection);
+      const anchor=nodes(x,S_NS,'sheetCalcPr')[0]||nodes(x,S_NS,'sheetData')[0];
+      rootEl.insertBefore(protection,anchor.nextSibling);
       data.zip.file(path, serializeXml(x));
     }
     const out = await data.zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' });
@@ -189,19 +214,20 @@
   }
   async function unlockExcel() {
     const file = $('advancedFile').files[0], password = $('advancedPassword').value;
-    if (!password) throw new Error('Enter the worksheet password. This tool does not decrypt encrypted workbooks or crack passwords.');
+    if (!/^[\x20-\x7E]{1,15}$/.test(password)) throw new Error('Enter the existing 1 to 15 character ASCII legacy worksheet password. This tool does not decrypt encrypted workbooks or crack passwords.');
     const data = await loadWorkbook(file), expected = excelPasswordHash(password);
     let removed = 0;
     for (const path of data.paths) {
-      const x = xmlDoc(await data.zip.file(path).async('string'));
+      const x=await readWorksheet(data.zip,path);
       const protections = nodes(x, 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', 'sheetProtection');
+      if(protections.length>1)throw Error('Invalid duplicate worksheet protection elements.');
       for (const p of protections) {
         const stored = (p.getAttribute('password') || '').toUpperCase();
-        if (!stored) throw new Error('This sheet uses a modern protection hash or unsupported protection method. No changes were made.');
-        if (stored !== expected) throw new Error('The password did not match. No download was created.');
+        if (!/^[0-9A-F]{1,4}$/.test(stored)||['algorithmName','hashValue','saltValue','spinCount'].some(a=>p.hasAttribute(a))) throw new Error('This sheet uses a modern protection hash or unsupported protection method. No changes were made.');
+        if (stored.padStart(4,'0') !== expected) throw new Error('The password did not match. No download was created.');
         p.remove(); removed++;
       }
-      data.zip.file(path, serializeXml(x));
+      if(protections.length)data.zip.file(path, serializeXml(x));
     }
     if (!removed) throw new Error('No legacy password-protected worksheets were found. File-level encrypted workbooks are not supported.');
     const out = await data.zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' });
@@ -213,14 +239,16 @@
     if (!files.length || files.length > 10) throw new Error('Choose 1 to 10 files.');
     const total = files.reduce((n, f) => n + f.size, 0);
     if (total > 50 * MB) throw new Error('Combined image size must be 50 MB or less.');
-    const images = [];
+    const images = [];let encodedBytes=0;
     for (const file of files) {
+      checkFile(file,kind==='heic'?['heic','heif']:['tif','tiff'],20*MB);
       const ext = file.name.split('.').pop().toLowerCase();
       if (kind === 'heic' && !['heic', 'heif'].includes(ext)) throw new Error('Choose HEIC or HEIF images only.');
       if (kind === 'tiff' && !['tif', 'tiff'].includes(ext)) throw new Error('Choose TIFF images only.');
       say('Decoding ' + file.name + '…');
       let bitmap;
       if (kind === 'heic') {
+        const header=new Uint8Array(await file.slice(0,256).arrayBuffer());const type=new TextDecoder('ascii').decode(header);if(header.length<16||type.slice(4,8)!=='ftyp'||!/(heic|heix|hevc|hevx|heim|heis|hevm|hevs|mif1|msf1)/.test(type.slice(8)))throw Error('Invalid HEIC/HEIF file header.');
         try {
           if (typeof createImageBitmap !== 'function') throw new Error('Native HEIC decoder is unavailable.');
           bitmap = await createImageBitmap(file);
@@ -228,6 +256,7 @@
           say('Loading the browser HEIC decoder…');
           const heic2any = await loadScript('heic2any', 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js', 'heic2any');
           const converted = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.92 });
+          if(Array.isArray(converted)&&converted.length!==1)throw Error('Multi-image HEIC output is not supported; export individual images first.');
           const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
           if (!jpegBlob) throw new Error('The HEIC decoder did not return an image.');
           bitmap = await createImageBitmap(jpegBlob);
@@ -235,16 +264,16 @@
       } else {
         bitmap = await createImageBitmap(file);
       }
-      try {
-        if (bitmap.width * bitmap.height > 20000000) throw new Error('An image exceeds 20 megapixels.');
+      let canvas;try {
+        if (!bitmap.width||!bitmap.height||bitmap.width * bitmap.height > 20000000) throw new Error('An image exceeds 20 megapixels.');
         const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
-        const canvas = doc.createElement('canvas'); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas = doc.createElement('canvas'); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
         const ctx = canvas.getContext('2d', { alpha: false }); if (!ctx) throw new Error('Canvas is unavailable.');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Image encoding failed.')), 'image/jpeg', .9));
+        if(blob.type!=='image/jpeg')throw Error('JPEG encoding failed.');if((encodedBytes+=blob.size)>40*MB)throw Error('Image PDF output exceeds 40 MB.');
         images.push({ w: canvas.width, h: canvas.height, data: new Uint8Array(await blob.arrayBuffer()) });
-        canvas.width = canvas.height = 1;
-      } finally { if (bitmap.close) bitmap.close(); }
+      } finally { if(canvas)canvas.width=canvas.height=1;if (bitmap.close) bitmap.close(); }
     }
     return jpegPdf(images);
   }
@@ -269,9 +298,9 @@
       while(i<input.length && o<expected){let n=input[i++]; if(n>127)n-=256; if(n>=0){const count=n+1;if(i+count>input.length||o+count>expected)throw new Error('Invalid TIFF PackBits strip.');out.set(input.subarray(i,i+count),o);i+=count;o+=count;}else if(n>=-127){if(i>=input.length)throw new Error('Invalid TIFF PackBits run.');const count=1-n;if(o+count>expected)throw new Error('TIFF strip expands beyond its declared dimensions.');out.fill(input[i++],o,o+count);o+=count;}}
       if(o<expected)throw new Error('TIFF strip is shorter than expected.'); return out;
     }
-    const pages=[]; let ifd=u32(4), pageCount=0;
+    const pages=[],seenIFD=new Set(); let ifd=u32(4), pageCount=0,totalPixels=0;
     while(ifd && pageCount<10){
-      if(ifd+2>bytes.length)throw new Error('TIFF directory offset is invalid.');
+      if(ifd<8||ifd+2>bytes.length||seenIFD.has(ifd))throw new Error('TIFF directory offset is invalid or cyclic.');seenIFD.add(ifd);
       const n=u16(ifd); if(n>512||ifd+2+n*12+4>bytes.length)throw new Error('TIFF directory is invalid.');
       const tags={};
       for(let i=0;i<n;i++){const p=ifd+2+i*12,tag=u16(p),type=u16(p+2),count=u32(p+4);tags[tag]=values(p,type,count,p+8);}
@@ -279,10 +308,15 @@
       const width=one(256,0),height=one(257,0),compression=one(259,1),photo=one(262,1),spp=one(277,1),rowsPerStrip=one(278,height),planar=one(284,1);
       const bits=tags[258]||[1];
       if(!width||!height||width*height>20000000)throw new Error('TIFF dimensions are invalid or exceed 20 megapixels.');
+      if((totalPixels+=width*height)>24000000)throw Error('TIFF decoded pixel budget exceeds 24 megapixels per file.');
+      if(!Number.isSafeInteger(rowsPerStrip)||rowsPerStrip<1)throw Error('Invalid TIFF rows per strip.');
+      if(one(274,1)!==1)throw Error('TIFF orientation must be top-left; normalize the image before conversion.');
       if(![1,2,3,4].includes(spp)||planar!==1||![0,1,2].includes(photo)||bits.some(b=>b!==8))throw new Error('This TIFF variant is not supported. Use 8-bit grayscale, RGB or RGBA chunky pixels.');
       if(![1,32773].includes(compression))throw new Error('This TIFF compression is not supported. Supported: uncompressed and PackBits.');
-      if(photo===2 && spp<3)throw new Error('RGB TIFF must contain at least three samples per pixel.');
-      const offsets=tags[273]||[],counts=tags[279]||[]; if(!offsets.length||offsets.length!==counts.length)throw new Error('TIFF strip table is missing or invalid.');
+      if((photo===2&&![3,4].includes(spp))||(photo!==2&&![1,2].includes(spp)))throw Error('Invalid TIFF sample count.');
+      if(bits.length!==spp)throw Error('Invalid TIFF bits per sample.');
+      if(spp===(photo===2?4:2)&&one(338,0)!==2)throw Error('TIFF alpha must be unassociated; normalize the image before conversion.');
+      const offsets=tags[273]||[],counts=tags[279]||[]; if(!offsets.length||offsets.length!==counts.length||offsets.length!==Math.ceil(height/rowsPerStrip))throw new Error('TIFF strip table is missing or invalid.');
       const expected=width*height*spp, raw=new Uint8Array(expected); let dest=0;
       for(let i=0;i<offsets.length;i++){const off=offsets[i],len=counts[i];if(off+len>bytes.length)throw new Error('TIFF strip extends beyond the file.');const rows=Math.min(rowsPerStrip,height-i*rowsPerStrip),want=rows*width*spp,part=bytes.subarray(off,off+len),decoded=compression===1?part:packBits(part,want);if(decoded.length<want||dest+want>raw.length)throw new Error('TIFF strip length does not match its dimensions.');raw.set(decoded.subarray(0,want),dest);dest+=want;}
       if(dest<expected)throw new Error('TIFF pixel data is incomplete.');
@@ -302,12 +336,13 @@
       const UTIF = root.WordToPDFUTIF || await loadScript('utif', 'https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js', 'UTIF');
       const ifds = UTIF.decode(arrayBuffer);
       if (!Array.isArray(ifds) || !ifds.length || ifds.length > 10) throw new Error('This TIFF must contain between 1 and 10 readable pages.');
-      const pages = [];
+      const pages = [];let totalPixels=0;
       for (const ifd of ifds) {
-        UTIF.decodeImage(arrayBuffer, ifd);
-        const width = Number(ifd.width || ifd.t256 && ifd.t256[0]);
-        const height = Number(ifd.height || ifd.t257 && ifd.t257[0]);
-        if (!width || !height || width * height > 20000000) throw new Error('A TIFF page has invalid dimensions or exceeds 20 megapixels.');
+        const width=Number(ifd.t256?.[0]||ifd.width),height=Number(ifd.t257?.[0]||ifd.height);
+        if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width*height>20000000||(totalPixels+=width*height)>24000000)throw Error('TIFF decoded pixel budget exceeds supported dimensions.');
+        if(Number(ifd.t274?.[0]||1)!==1)throw Error('TIFF orientation must be top-left; normalize the image before conversion.');
+        UTIF.decodeImage(arrayBuffer,ifd);
+        if(Number(ifd.width)!==width||Number(ifd.height)!==height)throw Error('TIFF decoded dimensions differ from header.');
         const rgba = UTIF.toRGBA8(ifd);
         if (!rgba || rgba.length !== width * height * 4) throw new Error('The TIFF decoder returned incomplete pixel data.');
         pages.push({ width, height, rgba: new Uint8ClampedArray(rgba) });
@@ -316,49 +351,62 @@
     }
   }
   async function tiffToPdf() {
-    const files=Array.from($('advancedFile').files||[]); if(!files.length||files.length>10)throw new Error('Choose 1 to 10 TIFF files.');
-    const images=[]; let total=0;
-    for(const f of files){checkFile(f,['tif','tiff'],20*MB);total+=f.size;if(total>50*MB)throw new Error('Combined TIFF size must be 50 MB or less.');say('Reading '+f.name+'…');const pages=await decodeTiffAny(await f.arrayBuffer());for(const p of pages){const c=doc.createElement('canvas');c.width=p.width;c.height=p.height;const ctx=c.getContext('2d');ctx.putImageData(new ImageData(p.rgba,p.width,p.height),0,0);const b=await new Promise((res,rej)=>c.toBlob(v=>v?res(v):rej(new Error('TIFF page encoding failed.')),'image/jpeg',.9));images.push({w:p.width,h:p.height,data:new Uint8Array(await b.arrayBuffer())});c.width=c.height=1;}}
-    download(jpegPdf(images),'tiff-images.pdf');say('Created a PDF from '+images.length+' TIFF page(s). The extended decoder supports common LZW, PackBits, CCITT, JPEG and Deflate TIFF compressions. Unusual TIFF variants may still be unsupported.');
+    const files=Array.from($('advancedFile').files||[]);if(!files.length||files.length>10)throw Error('Choose 1 to 10 TIFF files.');
+    let total=0;for(const f of files){checkFile(f,['tif','tiff'],20*MB);if((total+=f.size)>50*MB)throw Error('Combined TIFF size must be 50 MB or less.');}
+    const images=[];let bytes=0;
+    for(const f of files){say('Reading '+f.name+'…');const pages=await decodeTiffAny(await f.arrayBuffer());if(images.length+pages.length>40)throw Error('Combined TIFF output is limited to 40 pages.');
+      for(const p of pages){const c=doc.createElement('canvas');let target;try{c.width=p.width;c.height=p.height;const ctx=c.getContext('2d');ctx.putImageData(new ImageData(p.rgba,p.width,p.height),0,0);p.rgba=null;
+        const scale=Math.min(1,2400/Math.max(c.width,c.height));target=doc.createElement('canvas');target.width=Math.max(1,Math.round(c.width*scale));target.height=Math.max(1,Math.round(c.height*scale));const tc=target.getContext('2d',{alpha:false});tc.fillStyle='#fff';tc.fillRect(0,0,target.width,target.height);tc.drawImage(c,0,0,target.width,target.height);c.width=c.height=1;
+        const b=await new Promise((res,rej)=>target.toBlob(v=>v?res(v):rej(Error('TIFF page encoding failed.')),'image/jpeg',.9));if(b.type!=='image/jpeg')throw Error('TIFF JPEG encoding failed.');if((bytes+=b.size)>40*MB)throw Error('TIFF output exceeds 40 MB.');images.push({w:target.width,h:target.height,data:new Uint8Array(await b.arrayBuffer())});
+      }finally{c.width=c.height=1;if(target)target.width=target.height=1;}}
+    }download(jpegPdf(images),'tiff-images.pdf');say('Created a PDF from '+images.length+' TIFF page(s). Images are flattened onto white and scaled to fit. Unusual TIFF variants may be unsupported.');
   }
 
+  async function renderTextJpegs(blocks,onPage,limit=30){
+    let canvas=null,ctx,y=0,count=0,bytes=0;
+    const margin=100,maxWidth=1040,pageHeight=1754;
+    function start(){canvas=doc.createElement('canvas');canvas.width=1240;canvas.height=pageHeight;ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw Error('Canvas is unavailable.');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);y=130;}
+    async function flush(){if(!canvas||y===130)return;if(++count>limit)throw Error('Text preview is limited to '+limit+' output pages.');
+      try{say('Creating page '+count+'…');const blob=await new Promise((res,rej)=>canvas.toBlob(v=>v?res(v):rej(Error('Could not create JPG page.')),'image/jpeg',.9));if(blob.type!=='image/jpeg')throw Error('JPEG encoding failed.');bytes+=blob.size;if(bytes>40*MB)throw Error('Text image output exceeds 40 MB.');await onPage(blob,canvas.width,canvas.height,count);}finally{canvas.width=canvas.height=1;canvas=null;}
+    }
+    function wrap(text,font){ctx.font=font;const lines=[];let line='';for(const word of text.split(/[ \t]+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width<=maxWidth){line=next;continue;}if(line){lines.push(line);line='';}for(const char of word){if(line&&ctx.measureText(line+char).width>maxWidth){lines.push(line);line='';}line+=char;}}if(line||!lines.length)lines.push(line);return lines;}
+    try{start();for(const b of blocks){if(b.breakBefore&&y>130){await flush();start();}if(!b.text)continue;
+      const heading=/title|heading1/i.test(b.style||''),sub=/heading2|heading3/i.test(b.style||''),font=heading?'bold 34px Arial':sub?'bold 27px Arial':'20px Arial',lh=heading?46:sub?38:31;
+      for(const part of b.text.split('\n')){const lines=wrap(part,font);for(const line of lines){if(y+lh>pageHeight-margin){await flush();start();}ctx.fillStyle='#111827';ctx.font=font;ctx.textBaseline='top';ctx.fillText(line,margin,y);y+=lh;}}y+=heading?26:16;
+    }await flush();if(!count)throw Error('No readable text found.');return count;}finally{if(canvas)canvas.width=canvas.height=1;}
+  }
   async function wordToJpg() {
-    const file=checkFile($('advancedFile').files[0],['docx'],15*MB), JSZip=await getZip(), zip=await JSZip.loadAsync(file);
-    const entry=zip.file('word/document.xml'); if(!entry)throw new Error('Could not find the main Word document.');
-    const raw=await entry.async('string'); if(raw.length>8*MB)throw new Error('Word document XML exceeds the supported size.');
-    const x=xmlDoc(raw), paras=nodes(x,W_NS,'p'); if(!paras.length)throw new Error('No text paragraphs found in this DOCX.');
-    const blocks=[];
-    for(const p of paras){const texts=nodes(p,W_NS,'t').map(t=>t.textContent);const text=texts.join('');if(!text.trim())continue;const style=nodes(p,W_NS,'pStyle')[0]?.getAttributeNS(W_NS,'val')||nodes(p,W_NS,'pStyle')[0]?.getAttribute('w:val')||'';const pageBreak=nodes(p,W_NS,'br').some(b=>(b.getAttributeNS(W_NS,'type')||b.getAttribute('w:type'))==='page');blocks.push({text,style,pageBreak});}
-    if(!blocks.length)throw new Error('No readable text found.');
-    const out=new JSZip(), pages=[];
-    let canvas,ctx,y;
-    const margin=100, maxWidth=1040, pageHeight=1754;
-    function startPage(){canvas=doc.createElement('canvas');canvas.width=1240;canvas.height=pageHeight;ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);y=130;}
-    function newPage(){if(pages.length>=29)throw new Error('This text preview is limited to 30 output pages.');pages.push(canvas);startPage();}
-    function wrap(text,font){ctx.font=font;const lines=[];let line='';for(const word of text.split(/\s+/)){let next=line?line+' '+word:word;if(ctx.measureText(next).width<=maxWidth){line=next;continue;}if(line){lines.push(line);line='';}for(const char of word){if(line&&ctx.measureText(line+char).width>maxWidth){lines.push(line);line='';}line+=char;}}if(line)lines.push(line);return lines;}
-    startPage();
-    for(const block of blocks){if(block.pageBreak&&y>130)newPage();const heading=/title|heading1/i.test(block.style),sub=/heading2|heading3/i.test(block.style),font=heading?'bold 34px Arial':sub?'bold 27px Arial':'20px Arial',lineHeight=heading?46:sub?38:31,lines=wrap(block.text,font);for(const line of lines){if(y+lineHeight>pageHeight-margin)newPage();ctx.fillStyle='#111827';ctx.font=font;ctx.textBaseline='top';ctx.fillText(line,margin,y);y+=lineHeight;}y+=heading?26:16;}
-    pages.push(canvas);
-    for(let i=0;i<pages.length;i++){say('Creating JPG page '+(i+1)+' of '+pages.length+'…');const b=await new Promise((res,rej)=>pages[i].toBlob(v=>v?res(v):rej(new Error('Could not create JPG page.')),'image/jpeg',.9));out.file('page-'+String(i+1).padStart(3,'0')+'.jpg',b);pages[i].width=pages[i].height=1;}
-    const blob=await out.generateAsync({type:'blob',compression:'DEFLATE'});download(blob,fileStem(file)+'-jpg-pages.zip');
-    say('Created '+pages.length+' JPG page(s). This is a text-only layout: embedded pictures, exact fonts, columns, headers, footers and complex tables are not preserved.');
+    const file=checkFile($('advancedFile').files[0],['docx'],15*MB), JSZip=await getZip(),zip=await JSZip.loadAsync(file);
+    validateOfficeArchive(zip);const x=await readOfficeXml(zip,'word/document.xml'),paras=nodes(x,W_NS,'p');if(!paras.length)throw Error('No text paragraphs found in this DOCX.');
+    if(paras.length>20000)throw Error('Too many Word paragraphs.');
+    const blocks=[];let chars=0;
+    for(const p of paras){const style=nodes(p,W_NS,'pStyle')[0]?.getAttributeNS(W_NS,'val')||'';let text='',before=nodes(p,W_NS,'pageBreakBefore').some(e=>!['0','false','off'].includes(e.getAttributeNS(W_NS,'val')));
+      const push=()=>{if(text.trim()){chars+=text.length;if(chars>200000)throw Error('Word text exceeds 200,000 characters.');blocks.push({text,style,breakBefore:before});before=false;}text='';};
+      for(const e of p.getElementsByTagNameNS(W_NS,'*')){if(e.localName==='t')text+=e.textContent;else if(e.localName==='tab')text+='    ';else if(e.localName==='cr'||e.localName==='br'){if(e.getAttributeNS(W_NS,'type')==='page'){push();before=true;blocks.push({text:'',breakBefore:true});}else text+='\n';}}push();
+    }
+    const out=new JSZip(),count=await renderTextJpegs(blocks,(b,w,h,i)=>{out.file('page-'+String(i).padStart(3,'0')+'.jpg',b);});
+    download(await out.generateAsync({type:'blob',compression:'STORE'}),fileStem(file)+'-jpg-pages.zip');say('Created '+count+' JPG page(s). This is a text-only layout: embedded pictures, exact fonts, columns, headers, footers and complex tables are not preserved.');
   }
 
   async function extractJpegObjects() {
-    const file=checkFile($('advancedFile').files[0],['pdf'],30*MB), Engine=await loadScript('wtd-engine','/assets/js/wordtopdf-engine/core.js?v=20261206-v1052','WordToPDFEngine');
+    const file=checkFile($('advancedFile').files[0],['pdf'],30*MB), Engine=await loadScript('wtd-engine','/assets/wordtopdf-engine/core.js?v=20261206-v1052','WordToPDFEngine');
     const JSZip=await getZip(), parsed=await Engine.parse(await file.arrayBuffer()), archive=new JSZip(), seen=new Set();let count=0,total=0;
+    if(!parsed.pages.length||parsed.pages.length>200)throw Error('Choose a PDF with 1 to 200 pages.');
     function resolveObject(value){return value&&typeof value.id==='number'?parsed.getObject(value):value;}
     function getDict(value){value=resolveObject(value);return value&&typeof value.get==='function'?value:null;}
     for(let i=0;i<parsed.pages.length;i++){
       const page=parsed.pages[i];let resources=getDict(page.dict.get('Resources'));
-      if(!resources){for(let j=page.ancestors.length-1;j>=0&&!resources;j--)resources=getDict(parsed.getObject(page.ancestors[j]).get('Resources'));}
+      if(!resources){for(let j=page.ancestors.length-1;j>=0&&!resources;j--)resources=getDict(parsed.getObject(page.ancestors[j])?.get('Resources'));}
       if(!resources)continue;const xobj=getDict(resources.get('XObject'));if(!xobj||typeof xobj.entries!=='function')continue;
       for(const [name,ref] of xobj.entries()){
         const obj=resolveObject(ref);if(!obj||!obj.dict||!obj.bytes)continue;
         const subtype=obj.dict.get('Subtype'),filter=obj.dict.get('Filter'),filterName=filter&&filter.value;
         if(!subtype||subtype.value!=='Image'||filterName!=='DCTDecode'&&filterName!=='DCT')continue;
-        const id=typeof ref.id==='number'?ref.id:String(name)+'-'+i;if(seen.has(id))continue;seen.add(id);
+        const id=ref&&typeof ref.id==='number'?ref.id+':'+(ref.gen||0):String(name)+'-'+i;if(seen.has(id))continue;seen.add(id);
         total+=obj.bytes.length;if(++count>100||total>50*MB)throw new Error('Embedded JPEG extraction exceeded 100 images or 50 MB.');
+        if(obj.bytes.length<4||obj.bytes[0]!==255||obj.bytes[1]!==216||obj.bytes[2]!==255)throw Error('An embedded JPEG stream has an invalid header.');
+        const w=Number(obj.dict.get('Width')),h=Number(obj.dict.get('Height'));if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1||w*h>20000000)throw Error('Embedded JPEG dimensions exceed supported limits.');
+        let bitmap;try{bitmap=await createImageBitmap(new Blob([obj.bytes],{type:'image/jpeg'}));if(bitmap.width!==w||bitmap.height!==h)throw Error('JPEG dimensions differ from PDF metadata.');}catch(e){throw Error('An embedded JPEG could not be decoded or has inconsistent dimensions.');}finally{bitmap?.close();}
         const filename='page-'+String(i+1).padStart(3,'0')+'-image-'+String(count).padStart(3,'0')+'.jpg';archive.file(filename,obj.bytes);say('Found '+count+' embedded JPEG image(s)…');
       }
     }
@@ -369,23 +417,28 @@
   function resolvePath(base, target) {
     if(!target||/^[a-z][a-z0-9+.-]*:/i.test(target)||target.startsWith('//'))return '';const parts=target.startsWith('/')?[]:base.split('/').slice(0,-1);for(const part of target.split('/')){if(!part||part==='.')continue;if(part==='..'){if(!parts.length)return '';parts.pop();}else parts.push(part);}return parts.join('/');
   }
+  let pptPreviewUrls=[];
+  function clearPptPreview(){pptPreviewUrls.forEach(url=>URL.revokeObjectURL(url));pptPreviewUrls=[];$('advancedOutput').replaceChildren();$('advancedOutput').hidden=true;$('advancedPrint').hidden=true;}
+  if(mode==='powerpoint-to-pdf'){$('advancedFile').addEventListener('change',clearPptPreview);root.addEventListener('pagehide',e=>{if(!e.persisted)clearPptPreview();});}
   async function powerpointToPdf() {
-    $('advancedOutput').replaceChildren();$('advancedOutput').hidden=true;$('advancedPrint').hidden=true;
+    clearPptPreview();
     const file=checkFile($('advancedFile').files[0],['pptx'],25*MB), JSZip=await getZip(), zip=await JSZip.loadAsync(file);
-    const pres=xmlDoc(await zip.file('ppt/presentation.xml').async('string'));
-    const rels=xmlDoc(await zip.file('ppt/_rels/presentation.xml.rels').async('string'));
-    const sldSz=nodes(pres,P_NS,'sldSz')[0], sw=Number(attr(sldSz,'cx'))||9144000, sh=Number(attr(sldSz,'cy'))||5143500;
+    let declared=0;const entries=Object.values(zip.files).filter(e=>!e.dir);if(entries.length>2000)throw Error('Presentation contains too many archive entries.');for(const e of entries){const n=e._data?.uncompressedSize;if(!Number.isSafeInteger(n)||n<0||n>32*MB||(declared+=n)>100*MB)throw Error('Presentation exceeds archive expansion limits.');if(e.unsafeOriginalName&&e.unsafeOriginalName!==e.name)throw Error('Invalid presentation archive path.');}
+    async function readXml(path){const entry=zip.file(path);if(!entry)throw Error('Required presentation part is missing: '+path);if(entry._data.uncompressedSize>8*MB)throw Error('Presentation XML exceeds 8 MB.');return xmlDoc(await entry.async('string'));}
+    const pres=await readXml('ppt/presentation.xml');
+    const rels=await readXml('ppt/_rels/presentation.xml.rels');
+    const sldSz=nodes(pres,P_NS,'sldSz')[0], sw=sldSz?Number(attr(sldSz,'cx')):9144000, sh=sldSz?Number(attr(sldSz,'cy')):5143500;if(!Number.isSafeInteger(sw)||!Number.isSafeInteger(sh)||sw<=0||sh<=0||sw/sh>10||sh/sw>10)throw Error('Invalid or unsupported slide dimensions.');
     const ids=nodes(pres,P_NS,'sldId');if(!ids.length||ids.length>50)throw new Error('Choose a presentation with 1 to 50 slides.');
     const relNodes=nodes(rels,'http://schemas.openxmlformats.org/package/2006/relationships','Relationship');
-    const frag=doc.createDocumentFragment();let totalMedia=0;const mediaUrls=[];
+    const frag=doc.createDocumentFragment();let totalMedia=0;const mediaUrls=[];let keepPreview=false;try{
     for(let i=0;i<ids.length;i++){
       say('Preparing slide '+(i+1)+' of '+ids.length+'…');
-      const rid=ids[i].getAttributeNS(R_NS,'id')||ids[i].getAttribute('r:id'), rel=relNodes.find(r=>r.getAttribute('Id')===rid);if(!rel)throw new Error('A slide relationship is missing.');
+      const rid=ids[i].getAttributeNS(R_NS,'id')||ids[i].getAttribute('r:id'), rel=relNodes.find(r=>r.getAttribute('Id')===rid);if(!rel||rel.getAttribute('TargetMode')==='External')throw new Error('A slide relationship is missing or external.');
       const slidePath=resolvePath('ppt/presentation.xml',rel.getAttribute('Target'));
       const slideFile=zip.file(slidePath);if(!slideFile)throw new Error('Could not read slide '+(i+1)+'.');
-      const slide=xmlDoc(await slideFile.async('string'));
-      const slideRelPath=slidePath.replace('slides/','slides/_rels/')+'.rels';
-      const slideRelFile=zip.file(slideRelPath), slideRelDoc=slideRelFile?xmlDoc(await slideRelFile.async('string')):null;
+      const slide=await readXml(slidePath);
+      const slash=slidePath.lastIndexOf('/'),slideRelPath=slidePath.slice(0,slash+1)+'_rels/'+slidePath.slice(slash+1)+'.rels';
+      const slideRelFile=zip.file(slideRelPath), slideRelDoc=slideRelFile?await readXml(slideRelPath):null;
       const slideRels=slideRelDoc?nodes(slideRelDoc,'http://schemas.openxmlformats.org/package/2006/relationships','Relationship'):[];
       const section=doc.createElement('section');section.className='kw-slide ppt-layout-slide';
       section.style.aspectRatio=sw+'/'+sh;section.style.position='relative';section.style.width='100%';section.style.maxWidth='100%';section.style.overflow='hidden';section.style.background='#fff';section.style.color='#111';
@@ -403,29 +456,29 @@
           section.append(box);
         } else if(local==='pic'){
           const xfrm=nodes(child,A_NS,'xfrm')[0],off=xfrm&&nodes(xfrm,A_NS,'off')[0],ext=xfrm&&nodes(xfrm,A_NS,'ext')[0],blip=nodes(child,A_NS,'blip')[0];if(!off||!ext||!blip)continue;
-          const rid=blip.getAttributeNS(R_NS,'embed')||blip.getAttribute('r:embed'),rel=slideRels.find(r=>r.getAttribute('Id')===rid);if(!rel)continue;
-          const mediaPath=resolvePath(slidePath,rel.getAttribute('Target')),media=zip.file(mediaPath);if(!media)continue;
+          const rid=blip.getAttributeNS(R_NS,'embed')||blip.getAttribute('r:embed'),rel=slideRels.find(r=>r.getAttribute('Id')===rid);if(!rel||rel.getAttribute('TargetMode')==='External')throw Error('A slide image relationship is missing or external.');
+          const mediaPath=resolvePath(slidePath,rel.getAttribute('Target')),media=zip.file(mediaPath);if(!media)throw Error('An embedded slide image is missing.');if(totalMedia+media._data.uncompressedSize>20*MB)throw Error('Embedded slide images exceed the 20 MB processing limit.');
           const blob=await media.async('blob');totalMedia+=blob.size;if(totalMedia>20*MB)throw new Error('Embedded slide images exceed the 20 MB processing limit.');
-          const extName=mediaPath.split('.').pop().toLowerCase(),mime=extName==='jpg'||extName==='jpeg'?'image/jpeg':extName==='gif'?'image/gif':extName==='svg'?'image/svg+xml':'image/png';
-          const url=URL.createObjectURL(new Blob([blob],{type:mime})),img=doc.createElement('img');mediaUrls.push(url);img.src=url;img.alt='';img.style.position='absolute';img.style.left=(Number(attr(off,'x'))/sw*100)+'%';img.style.top=(Number(attr(off,'y'))/sh*100)+'%';img.style.width=(Number(attr(ext,'cx'))/sw*100)+'%';img.style.height=(Number(attr(ext,'cy'))/sh*100)+'%';img.style.objectFit='contain';section.append(img);
+          const extName=mediaPath.split('.').pop().toLowerCase();if(!['jpg','jpeg','gif','png','svg'].includes(extName))throw Error('Unsupported embedded image format: '+extName);const mime=extName==='jpg'||extName==='jpeg'?'image/jpeg':extName==='gif'?'image/gif':extName==='svg'?'image/svg+xml':'image/png';
+          const url=URL.createObjectURL(new Blob([blob],{type:mime})),img=doc.createElement('img');mediaUrls.push(url);img.src=url;img.alt='';img.style.position='absolute';img.style.left=(Number(attr(off,'x'))/sw*100)+'%';img.style.top=(Number(attr(off,'y'))/sh*100)+'%';img.style.width=(Number(attr(ext,'cx'))/sw*100)+'%';img.style.height=(Number(attr(ext,'cy'))/sh*100)+'%';img.style.objectFit='contain';try{await img.decode();}catch(e){throw Error('An embedded slide image could not be decoded.');}if(img.naturalWidth*img.naturalHeight>20000000)throw Error('Embedded slide image exceeds 20 megapixels.');section.append(img);
         }
       }
       frag.append(section);
     }
-    const output=$('advancedOutput');output.replaceChildren(frag);output.hidden=false;$('advancedPrint').hidden=false;
+    const output=$('advancedOutput');output.replaceChildren(frag);output.hidden=false;$('advancedPrint').hidden=false;pptPreviewUrls=mediaUrls;keepPreview=true;
     try {
       say('Loading the slide renderer and preparing PDF pages…');
       const html2canvas = await loadScript('html2canvas', 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas');
-      await Promise.all(Array.from(output.querySelectorAll('img')).map(img => img.decode ? img.decode().catch(() => {}) : Promise.resolve()));
+      await Promise.all(Array.from(output.querySelectorAll('img')).map(img => img.decode()));
       const slides = Array.from(output.querySelectorAll('.ppt-layout-slide'));
       const images=[];let totalBytes=0;
       for(let i=0;i<slides.length;i++){
         say('Rendering slide '+(i+1)+' of '+slides.length+' to PDF…');
-        const canvas=await html2canvas(slides[i],{backgroundColor:'#ffffff',scale:1.5,useCORS:true,allowTaint:false,logging:false});
+        const rect=slides[i].getBoundingClientRect();if(rect.width<=0||rect.height<=0)throw Error('Slide preview is not visible.');const scale=Math.min(1.5,Math.sqrt(5000000/(rect.width*rect.height)),4096/rect.width,4096/rect.height);const canvas=await html2canvas(slides[i],{backgroundColor:'#ffffff',scale,useCORS:true,allowTaint:false,logging:false});try{
         const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Could not render slide '+(i+1)+'.')),'image/jpeg',0.9));
-        totalBytes+=blob.size;if(totalBytes>40*MB)throw new Error('The generated slide images exceed the 40 MB output limit. Reduce the slide count or embedded image sizes.');
+        if(blob.type!=='image/jpeg')throw Error('Slide JPEG encoding failed.');totalBytes+=blob.size;if(totalBytes>40*MB)throw new Error('The generated slide images exceed the 40 MB output limit. Reduce the slide count or embedded image sizes.');
         images.push({w:canvas.width,h:canvas.height,data:new Uint8Array(await blob.arrayBuffer())});
-        canvas.width=canvas.height=1;
+        }finally{canvas.width=canvas.height=1;}
         await new Promise(resolve=>setTimeout(resolve,0));
       }
       if(!images.length)throw new Error('No supported slides could be rendered.');
@@ -433,22 +486,12 @@
       say('Created a basic rasterized PDF from '+images.length+' slide(s). Charts, SmartArt, video, animations, masters, complex fills and some fonts are not preserved. Slide text in the PDF is not selectable.');
     } catch(error) {
       say('Slide preview is ready, but automatic PDF rendering failed: '+(error.message||'unknown error')+'. Use Print / Save as PDF as a fallback. Complex PowerPoint elements are not preserved.');
-    } finally {
-      mediaUrls.forEach(url=>URL.revokeObjectURL(url));
     }
+    }finally{if(!keepPreview)mediaUrls.forEach(url=>URL.revokeObjectURL(url));}
   }
 
 
-  function translatedTextImages(text) {
-    const pages=[]; let canvas=doc.createElement('canvas');canvas.width=1240;canvas.height=1754;let ctx=canvas.getContext('2d');
-    const margin=96,maxWidth=canvas.width-margin*2;let y=130;
-    function newPage(){pages.push(canvas);canvas=doc.createElement('canvas');canvas.width=1240;canvas.height=1754;ctx=canvas.getContext('2d');y=130;}
-    function wrap(value,font){ctx.font=font;const words=value.split(/\s+/);const lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width>maxWidth&&line){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);return lines;}
-    const paras=text.split(/\n+/).map(x=>x.trim()).filter(Boolean);
-    ctx.fillStyle='#111827';ctx.font='bold 28px Arial';ctx.textBaseline='top';ctx.fillText('Translated PDF text',margin,54);
-    for(const para of paras){const lines=wrap(para,'20px Arial'),lineHeight=31;if(y+lines.length*lineHeight+28>canvas.height-margin)newPage();ctx.fillStyle='#111827';ctx.font='20px Arial';ctx.textBaseline='top';for(const line of lines){ctx.fillText(line,margin,y,maxWidth);y+=lineHeight;}y+=18;}
-    pages.push(canvas);return pages;
-  }
+  function translationChunks(text,limit=2500){const result=[];for(const paragraph of text.split(/\n+/).filter(x=>x.trim())){let rest=paragraph;while(rest.length>limit){let at=rest.lastIndexOf(' ',limit);if(at<limit/2)at=limit;if(/^[\uDC00-\uDFFF]$/.test(rest[at]))at--;result.push(rest.slice(0,at));rest=rest.slice(at).trimStart();}if(rest)result.push(rest);}return result;}
   async function translatePdf() {
     const file=checkFile($('advancedFile').files[0],['pdf'],20*MB);
     const source=$('sourceLanguage').value,target=$('targetLanguage').value;
@@ -460,9 +503,9 @@
       if(!pdf.numPages||pdf.numPages>20)throw new Error('Translation preview supports up to 20 pages.');
       for(let i=1;i<=pdf.numPages;i++){
         say('Extracting text from page '+i+' of '+pdf.numPages+'…');
-        const page=await pdf.getPage(i),content=await page.getTextContent();
+        const page=await pdf.getPage(i);try{const content=await page.getTextContent();
         const text=content.items.map(item=>{const value=item.str||'';return value+(item.hasEOL?'\n':' ');}).join('').replace(/[ \t]+/g,' ').replace(/ *\n */g,'\n').trim();
-        if(text)sourceText+='\n\n'+text;
+        if(text)sourceText+='\n\n'+text;if(sourceText.length>80000)throw Error('This preview supports up to 80,000 extracted characters.');}finally{page.cleanup();}
       }
     } finally {await pdf.destroy();}
     sourceText=sourceText.trim();if(!sourceText)throw new Error('No selectable text was found. Run OCR on scanned pages first.');
@@ -473,14 +516,10 @@
     const translator=await root.Translator.create({sourceLanguage:source,targetLanguage:target});
     let translated='';
     try{
-      const paras=sourceText.split(/\n+/).map(x=>x.trim()).filter(Boolean),chunks=[];let current='';
-      for(const para of paras){if(current&&current.length+para.length+1>2500){chunks.push(current);current='';}current+=(current?'\n':'')+para;}
-      if(current)chunks.push(current);
-      for(let i=0;i<chunks.length;i++){say('Translating text block '+(i+1)+' of '+chunks.length+'…');translated+=(translated?'\n\n':'')+await translator.translate(chunks[i]);}
+      const chunks=translationChunks(sourceText);if(chunks.length>500)throw Error('Too many translation blocks.');
+      for(let i=0;i<chunks.length;i++){say('Translating text block '+(i+1)+' of '+chunks.length+'…');const t=await translator.translate(chunks[i]);if(typeof t!=='string'||!t.trim())throw Error('Translator returned no text for a block.');translated+=(translated?'\n\n':'')+t;if(translated.length>200000)throw Error('Translated output exceeds 200,000 characters.');}
     } finally {if(typeof translator.destroy==='function')translator.destroy();}
-    const pages=translatedTextImages(translated);if(pages.length>30)throw new Error('Translated output exceeds 30 pages.');
-    const images=[];
-    for(const canvas of pages){const blob=await new Promise((res,rej)=>canvas.toBlob(b=>b?res(b):rej(new Error('Could not encode translated page.')),'image/jpeg',.9));images.push({w:canvas.width,h:canvas.height,data:new Uint8Array(await blob.arrayBuffer())});canvas.width=canvas.height=1;}
+    const images=[];await renderTextJpegs(translated.split(/\n+/).map(text=>({text})),async(blob,w,h)=>{images.push({w,h,data:new Uint8Array(await blob.arrayBuffer())});});
     download(jpegPdf(images),fileStem(file)+'-translated-'+target+'.pdf');
     say('Translated text PDF created. Original page images, tables, links, signatures and layout are not preserved. Review the translation carefully before relying on it.');
   }
@@ -490,7 +529,7 @@
     if (mode==='repair-pdf') return repairPdf();
     if (mode==='protect-excel') return protectExcel();
     if (mode==='unlock-excel') return unlockExcel();
-    if (mode==='heic-to-pdf') return imageFilesToPdf(Array.from($('advancedFile').files||[]),'heic').then(blob=>download(blob,'heic-images.pdf')).then(()=>say('Created a PDF from HEIC/HEIF images. The browser-native decoder is tried first, with a browser-side heic2any fallback. Original HEIC metadata is not retained.'));
+    if (mode==='heic-to-pdf') return imageFilesToPdf(Array.from($('advancedFile').files||[]),'heic').then(blob=>download(blob,'heic-images.pdf')).then(()=>say('Created a PDF from HEIC/HEIF images. Only one image per file is supported; native decoders may expose only the primary image. Original HEIC metadata is not retained.'));
     if (mode==='tiff-to-pdf') return tiffToPdf();
     if (mode==='word-to-jpg') return wordToJpg();
     if (mode==='extract-images-from-pdf') return extractJpegObjects();
@@ -498,15 +537,18 @@
     if (mode==='translate-pdf') return translatePdf();
     throw new Error('This workflow is not enabled.');
   }
+  const status=$('advancedStatus');if(status){status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');}
   const button=$('advancedRun');
   if (button) button.addEventListener('click', async () => {
-    if (busy) return; busy=true; button.disabled=true;
-    const controls=Array.from(doc.querySelectorAll('.tool-page-card input,.tool-page-card button')).filter(x=>x!==button);controls.forEach(x=>x.disabled=true);
+    if (busy) return;
+    const invalid=Array.from(doc.querySelectorAll('.tool-page-card input,.tool-page-card select,.tool-page-card textarea')).find(x=>!x.disabled&&!x.checkValidity());if(invalid){invalid.reportValidity();say('Check the highlighted input before continuing.',true);return;}
+    busy=true;button.disabled=true;button.setAttribute('aria-busy','true');say('Processing…');
+    const controls=Array.from(doc.querySelectorAll('.tool-page-card input,.tool-page-card select,.tool-page-card textarea,.tool-page-card button')).filter(x=>x!==button&&!x.disabled);controls.forEach(x=>x.disabled=true);
     try { await run(); }
     catch (e) { say(e && e.message ? e.message : 'The operation could not be completed.', true); }
-    finally { busy=false;button.disabled=false;controls.forEach(x=>x.disabled=false); }
+    finally { busy=false;button.disabled=false;button.removeAttribute('aria-busy');controls.forEach(x=>x.disabled=false); }
   });
   if ($('advancedPrint')) $('advancedPrint').addEventListener('click',()=>root.print());
   // Expose pure helpers for deterministic local QA and diagnostics.
-  root.WordToPDFAdvancedTools = Object.freeze({ excelPasswordHash, decodeTiff, jpegPdf });
+  root.WordToPDFAdvancedTools = Object.freeze({ excelPasswordHash, decodeTiff, jpegPdf, translationChunks });
 })(typeof window!=='undefined'?window:globalThis);

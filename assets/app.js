@@ -412,7 +412,7 @@ function navigateTo(route) {
       const state = { cropper: null, cropObjectUrl: null, bgImage: null, bgSample: null, qrReady: false };
 
       if (window.pdfjsLib) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs';
       }
 
       function setStatus(id, message, kind = '') {
@@ -458,7 +458,10 @@ function navigateTo(route) {
       }
 
       async function loadPdfJs(file) {
-        const pdfjs = requireLibrary('PDF reader', window.pdfjsLib);
+        let pdfjs = window.pdfjsLib;
+        if (!pdfjs && window.WordToPDFLibraries) pdfjs = await window.WordToPDFLibraries.load('pdfjsLib', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.mjs');
+        pdfjs = requireLibrary('PDF reader', pdfjs);
+        pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.mjs';
         return pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
       }
 

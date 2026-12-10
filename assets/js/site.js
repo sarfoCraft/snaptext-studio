@@ -37,6 +37,7 @@
     menuButton.addEventListener('click', function () {
       var open = menu.classList.toggle('is-open');
       menuButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) { var first = menu.querySelector('a'); if (first) first.focus(); }
     });
     document.addEventListener('click', function (event) {
       if (!menu.contains(event.target) && !menuButton.contains(event.target)) closeMenu();
@@ -45,7 +46,30 @@
       if (event.key === 'Escape' && menu.classList.contains('is-open')) { closeMenu(); menuButton.focus(); }
     });
     menu.querySelectorAll('a').forEach(function (link) { link.addEventListener('click', closeMenu); });
+    var mobileWidth = window.matchMedia('(max-width: 760px)');
+    if (mobileWidth.addEventListener) mobileWidth.addEventListener('change', closeMenu);
+    else if (mobileWidth.addListener) mobileWidth.addListener(closeMenu);
+    menu.addEventListener('focusout', function (event) { if (event.relatedTarget && !menu.contains(event.relatedTarget) && event.relatedTarget !== menuButton) closeMenu(); });
   }
+
+  // Record actual canonical tool visits, locally, using the directory's existing storage key.
+  try {
+    var canonical = document.querySelector('link[rel="canonical"]');
+    var path = canonical && new URL(canonical.href).pathname;
+    var slugMatch = path && path.match(/^\/([a-z0-9-]+)\/$/);
+    var actualPath = location.pathname.replace(/index\.html$/, '').replace(/\/?$/, '/');
+    var appSchema = Array.from(document.querySelectorAll('script[type="application/ld+json"]')).some(function (tag) {
+      try { var types = [].concat(JSON.parse(tag.textContent)['@type'] || []); return types.indexOf('WebApplication') !== -1 || types.indexOf('SoftwareApplication') !== -1; } catch (e) { return false; }
+    });
+    if (slugMatch && actualPath === path && appSchema) {
+      var recentKey = 'wordtopdf-directory-recent-v1', recent;
+      try { recent = JSON.parse(localStorage.getItem(recentKey) || '[]'); } catch (e) { recent = []; }
+      if (!Array.isArray(recent)) recent = [];
+      var slug = slugMatch[1];
+      recent = [slug].concat(recent.filter(function (v) { return typeof v === 'string' && /^[a-z0-9-]+$/.test(v) && v !== slug; }));
+      localStorage.setItem(recentKey, JSON.stringify(Array.from(new Set(recent)).slice(0,12)));
+    }
+  } catch (e) { /* Storage is optional. */ }
 
   // Show an Adsterra placement only after the visitor has allowed advertising
   // and its tag inserts an iframe. Consent is opt-in and defaults to denied.

@@ -7,6 +7,8 @@ let sourceImage=null, sourceName='image', outputBlob=null, selection=0;
 function clearOutput(){if(download._objectUrl)URL.revokeObjectURL(download._objectUrl);download._objectUrl=null;download.removeAttribute('href');download.hidden=true;result.hidden=true;outputBlob=null;}
 const say=(m,kind='')=>{status.textContent=m;status.dataset.state=kind;};
 const extFor=m=>m==='image/jpeg'?'jpg':m==='image/webp'?'webp':'png';
+// Range value labels are updated from this external listener, not inline event handlers.
+document.addEventListener('input',event=>{const target=event.target;if(!(target instanceof HTMLInputElement)||!target.dataset.rangeOutput)return;const output=$(target.dataset.rangeOutput);if(output)output.textContent=target.value+(target.dataset.rangeSuffix||'');});
 const mime=()=>($('outputFormat')?.value||'image/png');
 function loadImageFromBlob(blob){return new Promise((resolve,reject)=>{const u=URL.createObjectURL(blob),img=new Image();img.onload=()=>{URL.revokeObjectURL(u);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(u);reject(new Error('This image could not be opened by your browser.'))};img.src=u;});}
 function fitCanvas(w,h){if(!w||!h||w*h>40000000)throw new Error('The output image is too large. Use an image below 40 megapixels.');canvas.width=w;canvas.height=h;}
