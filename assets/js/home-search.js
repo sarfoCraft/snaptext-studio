@@ -11,7 +11,7 @@
     if(!pending)pending=fetch('/assets/js/home-tool-catalog.json?v=1.2.4',{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json();}).then(rows=>{
       if(!Array.isArray(rows)||rows.length!==245)throw Error('Invalid catalog');
       catalog=rows.filter(r=>Array.isArray(r)&&r.length===4&&r.every(x=>typeof x==='string')&&/^\/(?:[a-z]{2}\/)?[a-z0-9-]+\/$/.test(r[2])&&r[2]==='/'+r[0]+'/').map(r=>({slug:r[0],title:r[1],path:r[2],name:norm(r[1]),text:norm(r[0]+' '+r[1]+' '+r[3])}));
-      if(catalog.length!==245){catalog=null;throw Error('Invalid catalog');}return catalog;
+      if(!catalog.length){catalog=null;throw Error('Invalid catalog');}return catalog;
     }).finally(()=>{pending=null;});
     return pending;
   }
