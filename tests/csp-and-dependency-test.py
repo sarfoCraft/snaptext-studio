@@ -14,6 +14,7 @@ required_directives = [
     "default-src 'self'", "connect-src 'self' https:",
     "img-src 'self' data: blob: https:", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com", "frame-src 'self' blob: data:",
+    "https://static.cloudflareinsights.com",
     "media-src 'self' blob: data:", "manifest-src 'self'"
 ]
 missing_directives = [directive for directive in required_directives if directive not in csp]
@@ -58,12 +59,13 @@ with sync_playwright() as p:
  # an unapproved inline script, an inline event handler, and a Blob worker.
  page.route('https://cdnjs.cloudflare.com/allowed.js',lambda r:r.fulfill(status=200,content_type='application/javascript',headers={'access-control-allow-origin':'*'},body='window.allowedScriptRan=true; const w=new Worker(URL.createObjectURL(new Blob(["postMessage(\\\"worker-ok\\\")"],{type:"text/javascript"}))); w.onmessage=e=>{window.workerState=e.data;w.terminate();};'))
  page.route('https://evil.example/blocked.js',lambda r:r.fulfill(status=200,content_type='application/javascript',headers={'access-control-allow-origin':'*'},body='window.blockedScriptRan=true;'))
+ page.route('https://static.cloudflareinsights.com/**',lambda r:r.fulfill(status=200,content_type='application/javascript',body='window.cloudflareBeaconRan=true;'))
  root_soup=BeautifulSoup((root/'index.html').read_text(errors='ignore'),'html.parser')
  known=next((t.string if t.string is not None else t.get_text()) for t in root_soup.select('script:not([src])') if 'WordToPDFConfig' in (t.string or t.get_text()))
  fixture='''<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="'''+csp+'''"></head><body>
  <script>'''+known+'''</script><script>window.unhashedInlineRan=true;</script>
  <button id="bad" onclick="window.inlineHandlerRan=true">Click</button>
- <script src="https://cdnjs.cloudflare.com/allowed.js"></script><script src="https://evil.example/blocked.js"></script>
+ <script src="https://cdnjs.cloudflare.com/allowed.js"></script><script src="https://evil.example/blocked.js"></script><script src="https://static.cloudflareinsights.com/beacon.min.js/vce-test"></script>
  </body></html>'''
  page.set_content(fixture,wait_until='load')
  deadline=__import__('time').monotonic()+8
@@ -74,8 +76,8 @@ with sync_playwright() as p:
   page.wait_for_timeout(50)
  assert worker_state=='worker-ok',f'Blob worker did not complete; state={worker_state!r}'
  page.locator('#bad').click()
- fixture_result=page.evaluate("({brand:window.WordToPDFConfig?.brand,allowed:window.allowedScriptRan,blocked:window.blockedScriptRan,unhashed:window.unhashedInlineRan,handler:window.inlineHandlerRan,worker:window.workerState})")
- assert fixture_result=={'brand':'WordToPDF','allowed':True,'blocked':None,'unhashed':None,'handler':None,'worker':'worker-ok'},fixture_result
+ fixture_result=page.evaluate("({brand:window.WordToPDFConfig?.brand,allowed:window.allowedScriptRan,blocked:window.blockedScriptRan,cloudflareBeacon:window.cloudflareBeaconRan,unhashed:window.unhashedInlineRan,handler:window.inlineHandlerRan,worker:window.workerState})")
+ assert fixture_result=={'brand':'WordToPDF','allowed':True,'blocked':None,'cloudflareBeacon':True,'unhashed':None,'handler':None,'worker':'worker-ok'},fixture_result
  # ESM PDF.js loader and classic Mammoth browser-bundle loader, with CDN responses intercepted.
  page.close();page=browser.new_page()
  loader=(root/'assets/js/dependency-loader.js').read_text()

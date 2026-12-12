@@ -9,6 +9,41 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 }
 
+
+const MAX_RATING_BODY_BYTES = 2048;
+
+async function readLimitedBody(request, maxBytes) {
+  const reader = request.body?.getReader();
+  if (!reader) return { ok: true, text: "" };
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch (_) {}
+        return { ok: false, tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (_) {}
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { ok: true, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch (_) {
+    return { ok: false, invalidEncoding: true };
+  }
+}
+
 function validSlug(value) {
   return typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 80;
 }
@@ -75,14 +110,17 @@ export async function onRequestGet({ request, env }) {
 export async function onRequestPost({ request, env }) {
   try {
     if (!(await configured(env))) return json({ error: "Ratings are not configured yet." }, 503);
-    const contentLength = Number(request.headers.get("content-length") || 0);
-    if (contentLength > 2048) return json({ error: "Request is too large." }, 413);
+    const contentLength = request.headers.get("content-length");
+    if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > MAX_RATING_BODY_BYTES) {
+      return json({ error: "Request is too large." }, 413);
+    }
     const contentType = request.headers.get("content-type") || "";
     if (!contentType.toLowerCase().includes("application/json")) return json({ error: "JSON is required." }, 415);
-    const rawBody = await request.text();
-    if (rawBody.length > 2048) return json({ error: "Request is too large." }, 413);
+    const bodyResult = await readLimitedBody(request, MAX_RATING_BODY_BYTES);
+    if (bodyResult.tooLarge) return json({ error: "Request is too large." }, 413);
+    if (!bodyResult.ok) return json({ error: "Invalid request encoding." }, 400);
     let body;
-    try { body = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON." }, 400); }
+    try { body = JSON.parse(bodyResult.text); } catch { return json({ error: "Invalid JSON." }, 400); }
     const slug = body?.slug;
     const rating = Number(body?.rating);
     const visitorId = body?.visitorId;

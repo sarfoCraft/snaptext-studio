@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Static consistency and release metadata checks for WordToPDF v1.2.2."""
+"""Static consistency and release metadata checks for WordToPDF v1.2.3."""
 from pathlib import Path
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin, urlsplit, unquote
-import csv, json, re, sys, os
+import csv, json, re, sys, os, xml.etree.ElementTree as ET
+from datetime import date
 from collections import Counter
 
 ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
@@ -14,13 +15,15 @@ def check(name, condition, detail=''):
 
 version=(ROOT/'VERSION').read_text().strip()
 readme=(ROOT/'README.md').read_text(encoding='utf-8')
-notes=(ROOT/'RELEASE-NOTES-v1.2.2.md').read_text(encoding='utf-8')
+notes=(ROOT/'RELEASE-NOTES-v1.2.3.md').read_text(encoding='utf-8')
 workflow=(ROOT/'.github/workflows/production-readiness.yml').read_text(encoding='utf-8')
 manifest=json.loads((ROOT/'dependency-versions.json').read_text(encoding='utf-8'))
-check('Release marker is v1.2.2',version=='1.2.2',version)
-check('README identifies v1.2.2','# WordToPDF.fun — v1.2.2' in readme)
-check('Release notes identify v1.2.2','v1.2.2' in notes and 'v1.2.1' not in notes)
-check('Workflow artifact name identifies v1.2.2','wordtopdf-v1.2.2-production-audit' in workflow)
+check('Release marker is v1.2.3',version=='1.2.3',version)
+check('README identifies v1.2.3','# WordToPDF.fun — v1.2.3' in readme)
+check('Release notes identify v1.2.3','v1.2.3' in notes and 'v1.2.2' not in notes)
+check('Workflow artifact name identifies v1.2.3','wordtopdf-v1.2.3-production-audit' in workflow)
+ci_workflow=(ROOT/'.github/workflows/quality-checks.yml').read_text(encoding='utf-8') if (ROOT/'.github/workflows/quality-checks.yml').is_file() else ''
+check('Automatic quality workflow runs on push and pull request','push:' in ci_workflow and 'pull_request:' in ci_workflow)
 check('Pinned Python requirements manifest exists',(ROOT/'tests/requirements.txt').is_file())
 req=(ROOT/'tests/requirements.txt').read_text().splitlines()
 check('Python test dependencies are pinned',all(re.search(r'^[A-Za-z0-9_.-]+==[0-9][A-Za-z0-9_.+!-]*$',x) for x in req if x.strip()) and len([x for x in req if x.strip()])>=2,req)
@@ -47,6 +50,14 @@ check('CSP includes default-src self',"default-src 'self'" in csp)
 check('CSP includes explicit resource directives',all(x in csp for x in ["connect-src 'self' https:","img-src 'self' data: blob: https:","font-src 'self' data: https://fonts.gstatic.com","frame-src 'self' blob: data:","manifest-src 'self'"]))
 script_policy=next((x for x in csp.split(';') if x.strip().startswith('script-src ')), '')
 check('CSP retains strict script restrictions',"'unsafe-inline'" not in script_policy and "'unsafe-eval'" not in script_policy and "script-src-attr 'none'" in csp)
+check('CSP permits the Cloudflare Web Analytics beacon host','https://static.cloudflareinsights.com' in script_policy)
+headers_sw=re.search(r'^/sw\.js\n((?:^[ \t].*\n?)*)',headers,re.M)
+check('Retiring service worker is explicitly no-store',bool(headers_sw and 'Cache-Control: no-store' in headers_sw.group(1)))
+ratings_api=(ROOT/'functions/api/tool-ratings.js').read_text(encoding='utf-8')
+check('Ratings API bounds streaming request bodies','readLimitedBody(request, MAX_RATING_BODY_BYTES)' in ratings_api and 'request.text()' not in ratings_api)
+production_audit=(ROOT/'tests/production-audit.py').read_text(encoding='utf-8')
+check('Production tool smoke separates CSP from functional tool status','failure_reasons' in production_audit and 'and not csp_hits' not in production_audit and 'No CSP violations across tool-page loads' in production_audit)
+check('PDF.js audit destroys its loading task','await task.destroy();' in production_audit and 'await pdf.destroy();' not in production_audit)
 
 bad_breadcrumbs=[]
 for html in ROOT.rglob('*.html'):
@@ -98,6 +109,38 @@ for item in sitemap_urls:
     if target.is_dir(): target=target/'index.html'
     if not target.exists(): sitemap_missing.append(item)
 check('XML sitemap contains 298 valid local pages',len(sitemap_urls)==298 and not sitemap_missing, f'urls={len(sitemap_urls)} missing={sitemap_missing[:5]}')
+
+sitemap_errors=[]
+try:
+    sitemap_root=ET.fromstring(sitemap_text)
+    ns='{http://www.sitemaps.org/schemas/sitemap/0.9}'
+    if sitemap_root.tag!=ns+'urlset': sitemap_errors.append('root element is not urlset')
+    entries=sitemap_root.findall(ns+'url')
+    for entry in entries:
+        loc=(entry.findtext(ns+'loc') or '').strip()
+        lastmod=(entry.findtext(ns+'lastmod') or '').strip()
+        if not loc.startswith('https://wordtopdf.fun/'): sitemap_errors.append((loc,'non-canonical host/scheme'))
+        if lastmod:
+            try: date.fromisoformat(lastmod)
+            except ValueError: sitemap_errors.append((loc,'invalid lastmod',lastmod))
+        path=urlsplit(loc).path
+        target=ROOT/path.lstrip('/')
+        if target.is_dir(): target=target/'index.html'
+        if not target.is_file():
+            sitemap_errors.append((loc,'missing file')); continue
+        page=BeautifulSoup(target.read_text(encoding='utf-8',errors='ignore'),'html.parser')
+        canonical=page.find('link',rel='canonical')
+        robots_meta=page.find('meta',attrs={'name':'robots'})
+        if not canonical or canonical.get('href')!=loc: sitemap_errors.append((loc,'canonical mismatch'))
+        if robots_meta and 'noindex' in robots_meta.get('content','').lower(): sitemap_errors.append((loc,'noindex page in sitemap'))
+except Exception as error:
+    sitemap_errors.append(str(error))
+check('Every sitemap URL is unique, canonical, indexable and has valid lastmod',len(sitemap_urls)==len(set(sitemap_urls)) and not sitemap_errors, sitemap_errors[:10])
+
+robots_text=(ROOT/'robots.txt').read_text(encoding='utf-8')
+robots_lines=[line.strip().lower() for line in robots_text.splitlines() if line.strip() and not line.lstrip().startswith('#')]
+check('robots.txt allows public crawling and blocks only /api/','user-agent: *' in robots_lines and 'allow: /' in robots_lines and 'disallow: /api/' in robots_lines and 'disallow: /' not in robots_lines)
+check('robots.txt declares the canonical sitemap','sitemap: https://wordtopdf.fun/sitemap.xml' in robots_lines)
 
 # SEO/indexability and anonymous-rating feature checks.
 catalog=json.loads((ROOT/'assets/js/home-tool-catalog.json').read_text(encoding='utf-8'))

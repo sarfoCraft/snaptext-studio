@@ -1,4 +1,4 @@
-# WordToPDF.fun — v1.2.2
+# WordToPDF.fun — v1.2.3
 
 Static website source for WordToPDF.fun. The site is deployed from the repository root to Cloudflare Pages.
 
@@ -11,12 +11,12 @@ Static website source for WordToPDF.fun. The site is deployed from the repositor
 
 ## Production-readiness checks
 
-After deployment, open **GitHub Actions → WordToPDF Production Readiness → Run workflow** and enter the deployed URL (default: `https://wordtopdf.fun`). The workflow checks Cloudflare headers, the hash-based CSP and immutable hashed-asset cache policy, all 217 tool-page initializations, real invoice draft persistence after browser reload, PDF.js 6.5.438 and Mammoth 1.13.1 real fixture conversions, and PageSpeed Insights metrics.
+After deployment, open **GitHub Actions → WordToPDF Production Readiness → Run workflow** and enter the deployed URL (default: `https://wordtopdf.fun`). The workflow checks Cloudflare headers, strict CSP, service-worker caching, live robots.txt and sitemap integrity, canonical/indexability of all 217 tool pages, real invoice draft persistence after browser reload, PDF.js 6.5.438 and Mammoth 1.13.1 fixture conversions, and PageSpeed Insights metrics. PageSpeed rate-limit responses are recorded as warnings. Tool-function smoke results are reported separately from global CSP violations, with per-route failure reasons. The separate Quality Checks workflow runs source-level checks on pushes and pull requests.
 
 For more details, see:
 
-- [v1.2.2 release notes](RELEASE-NOTES-v1.2.2.md)
-- [v1.2.2 local audit report](AUDIT-REPORT-v1.2.2.md)
+- [v1.2.3 release notes](RELEASE-NOTES-v1.2.3.md)
+- [v1.2.3 local audit report](AUDIT-REPORT-v1.2.3.md)
 - [Third-party notices](THIRD-PARTY-NOTICES.md)
 - [Dependency inventory](dependency-versions.json)
 - [Project rights notice](LICENSE)
@@ -45,6 +45,22 @@ python tests/release-static-audit.py .
 ```
 
 The three-shard tool-page smoke test is run as three commands in GitHub Actions. These checks do not mean all 217 tools have individual output fixtures; see `tests/workflow-coverage.csv`.
+
+## Cloudflare production settings to verify
+
+### Service-worker browser cache
+
+The repository now sends `Cache-Control: no-store, max-age=0, must-revalidate` for `/sw.js`. The previous live response was `Cache-Control: max-age=14400` (four hours), which is consistent with Cloudflare's default Browser Cache TTL. In the Cloudflare dashboard, open **Caching → Configuration → Browser Cache TTL** and select **Respect Existing Headers**. If a Cache Rule explicitly overrides browser TTL, add a more specific exception for `/sw.js` or change that rule to respect the origin. After deployment, purge the `/sw.js` URL and verify its response header. Purging clears Cloudflare edge cache, not files already cached in visitors’ browsers; a visitor who received the old four-hour TTL may keep that copy until it expires.
+
+### Ratings API rate limit (Free plan)
+
+Add one Cloudflare WAF rate-limiting rule for the ratings endpoint: expression `http.request.uri.path eq "/api/tool-ratings" and not cf.client.bot`, counting characteristic **IP**, threshold **20 requests per 10 seconds**, action **Block** for **10 seconds**. The Free plan includes one rate-limiting rule; its available expression fields are limited, so this rule counts both GET and POST requests to the endpoint. This is intentionally a conservative ceiling for a lightweight rating widget.
+
+The Pages Function also enforces a 2 KB streaming request-body limit, including requests without a `Content-Length` header. Do not expose `RATING_HASH_SECRET` in source control.
+
+### Cloudflare Web Analytics and CSP
+
+The strict CSP now permits the Cloudflare Web Analytics beacon host `static.cloudflareinsights.com`. The site's existing `connect-src 'self' https:` allows the beacon to send its metrics to the proxied site's `/cdn-cgi/rum` endpoint. Keep the CSP test enabled; do not solve the warning by adding `unsafe-inline` or `unsafe-eval`.
 
 ## Anonymous tool ratings (Cloudflare Pages + D1)
 

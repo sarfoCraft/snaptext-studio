@@ -83,6 +83,23 @@ response = await post({ slug: 'word-to-pdf', rating: 0, visitorId });
 assert(response.status === 400, 'Invalid rating value should be rejected.');
 response = await post({ slug: 'not-a-real-tool', rating: 5, visitorId });
 assert(response.status === 404, 'Unknown tool slug should be rejected.');
+
+const oversizedStream = new ReadableStream({
+  start(controller) {
+    controller.enqueue(new TextEncoder().encode('x'.repeat(4096)));
+    controller.close();
+  },
+});
+response = await api.onRequestPost({
+  request: new Request('https://wordtopdf.fun/api/tool-ratings', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: oversizedStream,
+    duplex: 'half',
+  }),
+  env,
+});
+assert(response.status === 413, 'Oversized streaming body without Content-Length must be rejected.');
 response = await post({ slug: 'word-to-pdf', rating: 5, visitorId }, { DB });
 assert(response.status === 503, 'API should stay unavailable without its server-side secret.');
 

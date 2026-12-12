@@ -1,4 +1,4 @@
-# WordToPDF v1.2.2 production-readiness tests
+# WordToPDF v1.2.3 production-readiness tests
 
 The live audit runs after the static build has been deployed to Cloudflare Pages. Install the pinned test dependencies with `python -m pip install -r tests/requirements.txt`.
 

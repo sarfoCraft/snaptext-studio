@@ -1,6 +1,6 @@
 /*
   X-Content-Type-Options: nosniff
-  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' blob: data:; media-src 'self' blob: data:; manifest-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh https://www.googletagmanager.com 'sha256-7+y3rlnEshRoEuGiOI5kndSPndSmG2h2iqzWpeEo1m8=' 'sha256-88taDSPPE6cWByIwMMr3aKfftGJcOUz3IjNdXeBP2L0=' 'sha256-DsEPTUKJ5I52hLlEupvS6nl5w6N1m5PdmbgK9tGu4eE=' 'sha256-RmU+EHMGQor7aBCEVoBVY+3PBOgJi1U0VByDz5cMclA=' 'sha256-Xiw+WRojtiUkV8kLk6QBJr/YlNA1wMeMd/Vz7kyfoIo=' 'sha256-aYvKGgbiZ9eT7ClAR1a5pwXIaSF/XkQ7YU0qol5s3nk=' 'sha256-s77tuEO6Ar3f1np4u8mtaPlQk6HWVMSY7xYUk1Grr+s='; script-src-attr 'none'; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' blob: data:; media-src 'self' blob: data:; manifest-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh https://www.googletagmanager.com https://static.cloudflareinsights.com 'sha256-7+y3rlnEshRoEuGiOI5kndSPndSmG2h2iqzWpeEo1m8=' 'sha256-88taDSPPE6cWByIwMMr3aKfftGJcOUz3IjNdXeBP2L0=' 'sha256-DsEPTUKJ5I52hLlEupvS6nl5w6N1m5PdmbgK9tGu4eE=' 'sha256-RmU+EHMGQor7aBCEVoBVY+3PBOgJi1U0VByDz5cMclA=' 'sha256-Xiw+WRojtiUkV8kLk6QBJr/YlNA1wMeMd/Vz7kyfoIo=' 'sha256-aYvKGgbiZ9eT7ClAR1a5pwXIaSF/XkQ7YU0qol5s3nk=' 'sha256-s77tuEO6Ar3f1np4u8mtaPlQk6HWVMSY7xYUk1Grr+s='; script-src-attr 'none'; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   X-Permitted-Cross-Domain-Policies: none
@@ -46,7 +46,9 @@
 
 /sw.js
   ! Cache-Control
-  Cache-Control: no-cache
+  Cache-Control: no-store, max-age=0, must-revalidate
+  Pragma: no-cache
+  Expires: 0
   Service-Worker-Allowed: /
 
 /assets/app.css

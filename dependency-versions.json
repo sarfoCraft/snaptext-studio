@@ -1,5 +1,5 @@
 {
-  "release": "1.2.2",
+  "release": "1.2.3",
   "reviewedAt": "2026-12-10",
   "scope": "Direct browser runtime libraries and bundled vendor assets referenced by the site source. Transitive package dependencies, browser built-ins, and third-party OCR language data are not a complete machine-generated SBOM.",
   "dependencies": {

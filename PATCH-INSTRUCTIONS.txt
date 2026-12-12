@@ -1,0 +1,12 @@
+WordToPDF.fun v1.2.3 patch instructions
+
+1. Back up your current GitHub repository first.
+2. Extract this ZIP into the repository root, preserving folders and allowing the listed files to overwrite their old versions.
+3. Commit and push the changes to main.
+4. Wait for the Pages build and deployment workflow to finish successfully.
+5. In Cloudflare, set Caching > Configuration > Browser Cache TTL to Respect Existing Headers, or create a more specific /sw.js exception that respects the origin header. Purge /sw.js after deployment.
+6. Add the Free-plan WAF rate-limiting rule described in README.md and RELEASE-NOTES-v1.2.3.md.
+7. Run GitHub Actions > WordToPDF Production Readiness > Run workflow against https://wordtopdf.fun.
+8. Check the new robots.txt, sitemap, canonical/indexability and per-route diagnostic results in the uploaded workflow artifact.
+
+robots.txt and sitemap.xml were not modified because the uploaded source passed all 298 sitemap-entry checks. The patch changes no tool URLs, page designs or brand styling.
