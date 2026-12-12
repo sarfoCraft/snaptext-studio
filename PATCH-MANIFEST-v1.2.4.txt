@@ -1,0 +1,11 @@
+WordToPDF v1.2.4 PATCH MANIFEST
+
+Base: snaptext-studio-main_2.zip (original uploaded source)
+Current release: v1.2.4
+Changed/new files: 783
+New files: 733
+Modified files: 50
+Deleted files: 0
+
+The patch is additive/overwrite-only. It does not delete existing repository files.
+The eight upload batches preserve repository-root paths.

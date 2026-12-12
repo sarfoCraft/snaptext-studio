@@ -1,34 +1,44 @@
-# WordToPDF.fun — v1.2.2
+# WordToPDF.fun — v1.2.4
 
-Static website source for WordToPDF.fun. The site is deployed from the repository root to Cloudflare Pages.
+Browser-based PDF, document, image, OCR, invoice, sports and unit-conversion tools. The website is deployed from the repository root to Cloudflare Pages; keep the Pages build output directory set to `.` and leave the build command empty.
 
-## Deploy
+## v1.2.4 changes
 
-- Upload/extract the complete repository into the GitHub repository root.
-- Keep the Cloudflare Pages build output directory set to `.` (repository root).
-- No build command is required for this static build.
-- Deploy the commit, then wait for Cloudflare Pages to finish publishing.
+- Added 21 sports and measurement calculator pages under the `/measurement-tools/` category.
+- Added the 21 calculators to the homepage search catalogue and expanded workflow coverage from 218 to 239 tools.
+- Fixed empty numeric inputs being treated as zero across measurement calculators.
+- Corrected nested labels in the pentathlon event form and escaped displayed performance text.
+- Removed a duplicate 18-inch reference row from the inches-to-mm/cm charts.
+- Added homepage links and updated About, Terms and Privacy content to accurately describe document tools and calculators.
+- Added a dedicated social preview image for the measurement calculator category.
+- Updated sitemap and production audit expectations for 536 HTML pages, 325 sitemap URLs and 239 tool pages.
+- Kept Google AdSense and other display advertising disabled. The basic first-party preferences are not a Google-certified CMP; configure a certified CMP and regional messages in the publisher account before activating ads.
+- Updated release markers, cache-busting query strings and workflow artifact names to v1.2.4.
 
-## Production-readiness checks
+## Sports and measurement tools
 
-After deployment, open **GitHub Actions → WordToPDF Production Readiness → Run workflow** and enter the deployed URL (default: `https://wordtopdf.fun`). The workflow checks Cloudflare headers, the hash-based CSP and immutable hashed-asset cache policy, all 217 tool-page initializations, real invoice draft persistence after browser reload, PDF.js 6.5.438 and Mammoth 1.13.1 real fixture conversions, and PageSpeed Insights metrics.
+The `/measurement-tools/` hub links to 21 dedicated calculator pages. Pentathlon scores use the cited combined-events scoring equations; wind checks display readings and applicable rule notes without inventing wind-adjusted race times; recruiting ranges are general guidance, not NCAA cutoffs. Unit converters distinguish US and imperial volume units. Mass-to-volume calculations require a density value supplied by the user.
 
-For more details, see:
+## Google AdSense status
 
-- [v1.2.2 release notes](RELEASE-NOTES-v1.2.2.md)
-- [v1.2.2 local audit report](AUDIT-REPORT-v1.2.2.md)
-- [Third-party notices](THIRD-PARTY-NOTICES.md)
-- [Dependency inventory](dependency-versions.json)
-- [Project rights notice](LICENSE)
-- [Test instructions](tests/README.md)
-- [Dependency versions](dependency-versions.json)
+AdSense tags are not active in this release and `assets/js/monetization-config.js` remains disabled. The site contains its publisher verification meta tag and ads.txt seller record, but the AdSense account's approval state and live ads.txt status must be checked in the account. Before serving personalized ads in the EEA, UK or Switzerland, use a Google-certified CMP integrated with the IAB TCF. See `ADSENSE-READINESS-v1.2.4.md`. Do not turn on `enabled` until account review, CMP configuration, privacy disclosures and ad placement checks are complete.
 
-**Important:** The 217-page test verifies page initialization and UI presence, not full conversion output for every individual tool. See `tests/workflow-coverage.csv` for the remaining tool-specific output assertions. Do not treat the release as production-approved until the live workflow passes and tool-specific output assertions are completed for each tool.
+## Deploy and test
 
+1. Back up the repository and work on the existing feature branch `fix/v1.2.3-production-seo`; the branch name is retained for continuity.
+2. Upload the v1.2.4 patch contents to the repository root, preserving folder structure. Do not upload the ZIP file itself.
+3. Run the **WordToPDF Quality Checks** workflow and require all tests to pass.
+4. Deploy to a Cloudflare Pages preview and verify the homepage, all 21 calculators, sitemap, robots.txt, ads.txt, privacy and terms pages.
+5. Before production release, set Cloudflare Browser Cache TTL to **Respect Existing Headers**, or create a `/sw.js` exception that respects the origin header. Purge `/sw.js` after deployment.
+6. Add the Free-plan WAF rate-limiting rule described in the release notes.
+7. If anonymous ratings are enabled, ensure the D1 migration and binding/secret setup are complete. Never expose `RATING_HASH_SECRET` in source control.
+8. Merge only after preview verification. Then run **GitHub Actions → WordToPDF Production Readiness** against `https://wordtopdf.fun`.
+9. Inspect `production-audit.json` and `tool-page-smoke.csv`. In Search Console, inspect sitemap processing, Page indexing and representative URL Inspection results.
+10. Check AdSense → Sites and Policy Center separately. Source code cannot confirm account approval.
 
 ## Run the local test suite
 
-Install the pinned Python dependencies, then run the core regression and representative browser checks:
+Install pinned test dependencies, then run:
 
 ```bash
 python -m pip install -r tests/requirements.txt
@@ -37,36 +47,21 @@ python tests/tool-page-smoke.py . 0 3
 python tests/tool-page-smoke.py . 1 3
 python tests/tool-page-smoke.py . 2 3
 python tests/representative-tool-regression.py .
+python tests/measurement-tools-regression.py
 python tests/sanitizer-test.py
 python tests/tool-ratings-widget-test.py .
 node tests/ratings-api-test.mjs
+node tests/qfx-parser-test.cjs
+node tests/csv-export-test.cjs
+python tests/new-keyword-tools-browser-test.py
 python tests/csp-and-dependency-test.py
 python tests/release-static-audit.py .
 ```
 
-The three-shard tool-page smoke test is run as three commands in GitHub Actions. These checks do not mean all 217 tools have individual output fixtures; see `tests/workflow-coverage.csv`.
+## Testing boundary
 
-## Anonymous tool ratings (Cloudflare Pages + D1)
+The 239-page smoke suite verifies page initialization, controls, canonical URLs and indexability. The measurement regression suite tests the 21 calculator pages, representative calculations, blank-input validation, chart duplication and pentathlon label markup. This is not a full conversion-output regression test for every PDF/image tool. See `tests/workflow-coverage.csv` for remaining per-tool output fixtures.
 
-Every canonical tool page now includes a five-star rating widget. Visitors do not need an account. The browser creates a random anonymous ID and the Pages Function stores only an HMAC of that ID, the tool slug, the star rating and timestamps. A visitor can update their rating from the same browser. This is one rating per browser ID, not a guaranteed one-per-human system; clearing browser storage or using another browser can create another anonymous ID.
+## Privacy and file processing
 
-**The ratings API is not active until the Cloudflare D1 setup below is completed.** The static widget will show an unavailable message until the database and secret are bound.
-
-1. Deploy this repository using **Cloudflare Pages Git integration**. Keep the `functions/` directory at the repository root. A static-only drag-and-drop upload will not deploy the Pages Function.
-2. In Cloudflare, create a D1 database named `wordtopdf-ratings` (or another name you prefer).
-3. Run the SQL in `migrations/0001_tool_ratings.sql` against that D1 database. It creates the rating tables and seeds the 217 approved tool slugs.
-4. In **Workers & Pages → your Pages project → Settings → Functions → D1 database bindings**, add a binding with variable name `DB` and select the database.
-5. In the Pages project's environment variables/secrets, add a **secret** named `RATING_HASH_SECRET`. Use a randomly generated value with at least 32 characters. Do not commit this secret to GitHub.
-6. Redeploy the Pages project after adding the binding and secret. Then test a rating on a tool page and verify the count changes after refresh.
-
-The API does not collect names, email addresses, written comments or raw IP addresses. Ratings are not displayed as testimonials. Once genuine ratings exist, the widget adds matching `AggregateRating` data to the page's SoftwareApplication/WebApplication JSON-LD. Do not manually add or fabricate rating values.
-
-To review the live totals in the D1 console, run:
-
-```sql
-SELECT tool_slug, COUNT(*) AS rating_count, ROUND(AVG(rating), 2) AS average_rating
-FROM tool_ratings
-GROUP BY tool_slug
-ORDER BY rating_count DESC, tool_slug ASC;
-```
-
+Many file tools and the measurement calculators run locally in the browser. Third-party libraries and analytics may make separate network requests. QFX files can contain sensitive financial information; use a trusted device and retain the original statement. The QFX PDF is a generated report, not a bank-issued document.

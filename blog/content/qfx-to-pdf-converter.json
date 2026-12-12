@@ -1,0 +1,18 @@
+{
+  "slug": "qfx-to-pdf-converter",
+  "title": "QFX to PDF Converter: Turn a Quicken Export into a Readable Report",
+  "focus_keyword": "QFX to PDF converter",
+  "category": "PDF & Document Workflows",
+  "volume": "320",
+  "published": "2026-12-12",
+  "updated": "2026-12-12",
+  "excerpt": "Understand QFX Web Connect files, convert transaction exports to a readable PDF report, and verify amounts and dates safely.",
+  "image": "/assets/blog/qfx-to-pdf-guide.webp",
+  "image_alt": "Illustration of a QFX transaction export becoming a readable PDF statement report",
+  "status": "published",
+  "meta_title": "QFX to PDF Converter Guide | WordToPDF",
+  "meta_description": "Learn what a QFX file contains, how to turn a QFX or OFX export into a readable PDF report, and what to verify before sharing it.",
+  "content": {
+    "editorial_note": "Topic-specific, source-checked article. Review before future changes."
+  }
+}

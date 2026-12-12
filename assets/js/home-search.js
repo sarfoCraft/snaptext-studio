@@ -4,14 +4,14 @@
   if(!input||!panel||!list||!status||!all)return;
   const recentBox=document.getElementById('homeRecent'), recentList=document.getElementById('homeRecentList'), clear=document.getElementById('homeClearRecent');
   const key='wordtopdf-directory-recent-v1'; let catalog=null, pending=null, serial=0, timer;
-  const norm=s=>String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const norm=s=>String(s).normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   const aliases={jpg:'jpeg',jpeg:'jpg',docx:'word',word:'docx',xlsx:'excel',excel:'xlsx',pptx:'powerpoint',powerpoint:'pptx',combine:'merge',merge:'combine',shrink:'compress',compress:'shrink',separate:'split',split:'separate'};
   function load(){
     if(catalog)return Promise.resolve(catalog);
-    if(!pending)pending=fetch('/assets/js/home-tool-catalog.json?v=1.0.87',{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json();}).then(rows=>{
-      if(!Array.isArray(rows)||rows.length!==217)throw Error('Invalid catalog');
-      catalog=rows.filter(r=>Array.isArray(r)&&r.length===4&&r.every(x=>typeof x==='string')&&/^\/[a-z0-9-]+\/$/.test(r[2])&&r[2]==='/'+r[0]+'/').map(r=>({slug:r[0],title:r[1],path:r[2],name:norm(r[1]),text:norm(r[0]+' '+r[1]+' '+r[3])}));
-      if(catalog.length!==217){catalog=null;throw Error('Invalid catalog');}return catalog;
+    if(!pending)pending=fetch('/assets/js/home-tool-catalog.json?v=1.2.4',{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json();}).then(rows=>{
+      if(!Array.isArray(rows)||rows.length!==245)throw Error('Invalid catalog');
+      catalog=rows.filter(r=>Array.isArray(r)&&r.length===4&&r.every(x=>typeof x==='string')&&/^\/(?:[a-z]{2}\/)?[a-z0-9-]+\/$/.test(r[2])&&r[2]==='/'+r[0]+'/').map(r=>({slug:r[0],title:r[1],path:r[2],name:norm(r[1]),text:norm(r[0]+' '+r[1]+' '+r[3])}));
+      if(catalog.length!==245){catalog=null;throw Error('Invalid catalog');}return catalog;
     }).finally(()=>{pending=null;});
     return pending;
   }

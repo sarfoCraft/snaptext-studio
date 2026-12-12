@@ -23,7 +23,7 @@
   let storageAvailable=true;
   function clean(value,limit){return Array.isArray(value)?[...new Set(value.filter(v=>typeof v==='string'&&bySlug.has(v)))].slice(0,limit):[];}
   function read(key,limit){try{return clean(JSON.parse(localStorage.getItem(key)||'[]'),limit);}catch(e){if(e instanceof SyntaxError)return [];storageAvailable=false;return [];}}
-  let favorites=read(keys.favorites,217),recent=read(keys.recent,12);
+  let favorites=read(keys.favorites,218),recent=read(keys.recent,12);
   function node(tag,text,cls){const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;}
   function select(id,label,options){const wrap=node('div',null,'wtd-dir-field'),l=node('label',label),s=node('select');l.htmlFor=id;s.id=id;for(const [value,text] of Object.entries(options)){const o=node('option',text);o.value=value;s.append(o);}wrap.append(l,s);return {wrap,s};}
   const controls=node('div',null,'wtd-dir-controls');
@@ -71,6 +71,6 @@
   input.addEventListener('input',refresh);cat.s.addEventListener('change',refresh);view.s.addEventListener('change',refresh);
   clear.addEventListener('click',()=>{input.value='';cat.s.value='all';view.s.value='all';refresh();input.focus();});
   clearRecent.addEventListener('click',()=>{recent=[];save(keys.recent,recent);refresh();view.s.focus();});
-  window.addEventListener('storage',e=>{if(e.key===keys.favorites||e.key===keys.recent||e.key===null){favorites=read(keys.favorites,217);recent=read(keys.recent,12);refresh();}});
+  window.addEventListener('storage',e=>{if(e.key===keys.favorites||e.key===keys.recent||e.key===null){favorites=read(keys.favorites,218);recent=read(keys.recent,12);refresh();}});
   refresh();
 })();

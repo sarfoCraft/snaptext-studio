@@ -1,0 +1,54 @@
+WORDTOPDF BLOG + v1.2.4 — GITHUB BROWSER UPLOAD GUIDE
+
+Your current working branch:
+fix/v1.2.4-production-seo
+
+IMPORTANT:
+- Do not upload directly to main.
+- Do not merge until all files are uploaded and GitHub checks pass.
+- The 8 post batches contain 25 articles each (75 files per batch).
+- The infrastructure batch contains the corrected v1.2.4 patch, blog index, workflow, sitemap, RSS and navigation changes.
+- Existing /articles/ URLs are preserved and listed in /blog/.
+
+UPLOAD ORDER
+1. Batch 01
+2. Batch 02
+3. Batch 03
+4. Batch 04
+5. Batch 05
+6. Batch 06
+7. Batch 07
+8. Batch 08
+9. Infrastructure (upload LAST)
+
+FOR EACH BATCH
+1. Download the ZIP.
+2. Right-click > Extract All.
+3. Open the extracted folder.
+4. Select all files and folders INSIDE it (do not upload a wrapper folder).
+5. Open GitHub repository > select fix/v1.2.4-production-seo.
+6. At repository root, click Add file > Upload files.
+7. Drag the extracted contents into the upload area. Preserve all folders.
+8. Wait for uploads to finish.
+9. Commit directly to fix/v1.2.4-production-seo.
+10. Use commit message: Add WordToPDF blog batch NN (replace NN with batch number).
+
+INFRASTRUCTURE BATCH
+After all 8 post batches are committed, upload the infrastructure ZIP the same way.
+Commit message: Apply WordToPDF v1.2.4 and 200-keyword blog infrastructure
+
+AFTER ALL UPLOADS
+1. Open .github/workflows and confirm blog-publish.yml, production-readiness.yml and quality-checks.yml are present.
+2. Open Actions. Review the available checks and any failures.
+3. Create a pull request from fix/v1.2.4-production-seo into main.
+4. Do not merge until required checks pass and the PR diff is reviewed.
+5. After merge, Cloudflare Pages should deploy from main if Git integration is configured.
+6. The Blog Publisher workflow runs on main and updates /blog/, /blog/posts.json, /sitemap.xml and /feed.xml.
+7. Verify https://wordtopdf.fun/blog/, sitemap.xml, feed.xml and the two new tools after deployment.
+
+NOTE:
+The GitHub Actions workflow that rebuilds the blog is designed to run after the new article metadata JSON is merged into main. A future article needs:
+- blog/<slug>/index.html
+- blog/content/<slug>.json
+- assets/blog/<image-file>
+See BLOG-PUBLISHING-GUIDE.md for details.

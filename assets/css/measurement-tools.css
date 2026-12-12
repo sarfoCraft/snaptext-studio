@@ -1,0 +1,44 @@
+
+.measurement-tool-page .tool-landing-layout{align-items:start}
+.measurement-tool-page .tool-marketing-panel{position:relative;overflow:hidden}
+.measurement-tool-page .tool-illustration{margin:1.1rem 0 0;border-radius:18px;overflow:hidden;background:#f3f6ff}
+.measurement-tool-page .tool-illustration img{display:block;width:100%;height:auto;aspect-ratio:5/3;object-fit:cover}
+.mt-control-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:14px 0}
+.mt-control-grid label,.mt-event-field{display:flex;flex-direction:column;gap:7px;font-weight:650;font-size:.93rem;color:var(--text,#1e293b)}
+.mt-control-grid input,.mt-control-grid select,.mt-event-field input,.mt-event-field select{width:100%;min-height:46px;border:1px solid var(--border,#d8dfeb);border-radius:11px;padding:10px 12px;background:var(--surface,#fff);color:var(--text,#1e293b);font:inherit}
+.mt-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.mt-secondary{border:1px solid var(--border,#ccd5e3);border-radius:10px;padding:11px 16px;background:var(--surface,#fff);color:var(--text,#1e293b);font-weight:700;cursor:pointer}
+.mt-result{margin-top:16px;padding:16px;border:1px solid #cbd8f4;border-radius:14px;background:var(--surface-secondary,#f3f6ff);line-height:1.65;min-height:54px;overflow-wrap:anywhere}
+.mt-result strong{color:var(--text,#172554)}
+.mt-result .mt-big-result{display:block;font-size:1.55rem;font-weight:800;letter-spacing:-.02em;margin:3px 0}
+.mt-result .mt-good{color:#087b51;font-weight:750}.mt-result .mt-warn{color:#a35a08;font-weight:750}.mt-result .mt-bad{color:#b42318;font-weight:750}
+.mt-note{font-size:.88rem;color:var(--muted,#64748b);line-height:1.6;margin:12px 0 0}
+.mt-check{display:flex;align-items:center;gap:9px;margin:12px 0;font-size:.92rem}
+.mt-check input{width:18px;height:18px}
+.mt-event-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px;margin:15px 0}
+.mt-event-field{padding:12px;border:1px solid var(--border,#d8dfeb);border-radius:12px;background:var(--surface,#fff)}
+.mt-event-field small{font-weight:400;color:var(--muted,#64748b);line-height:1.4}
+.mt-event-field .mt-check{font-weight:500;font-size:.82rem;margin:7px 0 0}
+.mt-score-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:.92rem}
+.mt-score-table th,.mt-score-table td{padding:8px;border-bottom:1px solid var(--border,#d8dfeb);text-align:left}
+.mt-score-table th{font-weight:750}
+.mt-benchmark-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.mt-benchmark-grid>div{padding:13px;border-radius:12px;background:var(--surface-secondary,#f3f6ff);display:flex;flex-direction:column;gap:3px}
+.mt-benchmark-grid strong{font-size:1.25rem}.mt-benchmark-grid span{font-size:.8rem;color:var(--muted,#64748b)}
+.mt-reference-strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.mt-reference-strip span{padding:7px 10px;border-radius:99px;background:var(--surface-secondary,#f3f6ff);font-size:.83rem}
+.mt-chart-wrap{margin-top:16px;max-height:440px;overflow:auto;border:1px solid var(--border,#d8dfeb);border-radius:12px}
+.mt-chart-wrap table{width:100%;border-collapse:collapse;font-size:.9rem}
+.mt-chart-wrap th,.mt-chart-wrap td{padding:8px 12px;border-bottom:1px solid var(--border,#e3e8f0);text-align:right}
+.mt-chart-wrap th:first-child,.mt-chart-wrap td:first-child{text-align:left}
+.mt-chart-wrap thead{position:sticky;top:0;background:var(--surface-secondary,#f3f6ff)}
+.mt-source-list{padding-left:1.2rem}.mt-source-list li{margin:.45rem 0}
+[dir=rtl] .mt-control-grid label,[dir=rtl] .mt-event-field{text-align:right}
+[dir=rtl] .mt-result{text-align:right}
+[dir=rtl] .mt-chart-wrap th,[dir=rtl] .mt-chart-wrap td{text-align:right}
+@media(max-width:650px){.mt-control-grid{grid-template-columns:1fr}.mt-benchmark-grid{grid-template-columns:1fr 1fr}.mt-result{padding:12px}}
+
+.mt-event-field>label{display:block;font-weight:700;line-height:1.4;color:var(--text,#1e293b)}
+.mt-event-field .mt-check label{font-weight:500;cursor:pointer}
+.mt-event-field .mt-check{display:flex;align-items:center;gap:9px}
+.mt-event-field .mt-check input{flex:0 0 18px;width:18px;height:18px}

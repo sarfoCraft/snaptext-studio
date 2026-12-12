@@ -33,7 +33,7 @@
     'pdf-to-epub','pdf-to-rtf','pdf-to-odt','pdf-to-svg','pdf-to-tiff','pdf-to-webp',
     'pdf-to-bmp','pdf-page-label-editor','pdf-redaction-audit','pdf-page-size-checker',
     'pdf-to-grayscale','pdf-to-black-and-white','pdf-page-duplicator',
-    'pdf-reading-order-checker','pdf-accessibility-checker','pdf-table-extractor',
+    'pdf-reading-order-checker','pdf-accessibility-checker',
     'pdf-form-field-inspector','epub-to-pdf','svg-to-pdf','image-metadata-remover',
     'image-dpi-changer','image-to-ico','ico-to-png','svg-to-png','gif-frame-extractor',
     'gif-to-pdf','image-splitter','image-collage-maker','image-color-picker',
@@ -47,7 +47,7 @@
     'pdf-to-epub','pdf-to-rtf','pdf-to-odt','pdf-to-svg','pdf-to-tiff','pdf-to-webp',
     'pdf-to-bmp','pdf-page-label-editor','pdf-redaction-audit','pdf-page-size-checker',
     'pdf-to-grayscale','pdf-to-black-and-white','pdf-page-duplicator',
-    'pdf-reading-order-checker','pdf-accessibility-checker','pdf-table-extractor',
+    'pdf-reading-order-checker','pdf-accessibility-checker',
     'pdf-form-field-inspector'
   ]);
   const imageOnly = new Set([
@@ -74,7 +74,7 @@
     'image-upscaler':'Image Upscaler','pdf-page-size-checker':'PDF Page Size Checker',
     'pdf-to-grayscale':'PDF to Grayscale','pdf-to-black-and-white':'PDF to Black and White',
     'pdf-page-duplicator':'PDF Page Duplicator','pdf-reading-order-checker':'PDF Reading Order Checker',
-    'pdf-accessibility-checker':'PDF Accessibility Checker','pdf-table-extractor':'PDF Table Extractor',
+    'pdf-accessibility-checker':'PDF Accessibility Checker',
     'docx-metadata-remover':'DOCX Metadata Remover','docx-to-markdown':'DOCX to Markdown',
     'html-minifier':'HTML Minifier','pdf-form-field-inspector':'PDF Form Field Inspector'
   };
@@ -297,7 +297,7 @@
     } else if (slug === 'pdf-to-html' || slug === 'pdf-to-epub' || slug === 'pdf-to-rtf' || slug === 'pdf-to-odt' ||
                slug === 'pdf-link-extractor' || slug === 'extract-pdf-attachments' || slug === 'pdf-page-size-checker' ||
                slug === 'pdf-reading-order-checker' || slug === 'pdf-accessibility-checker' ||
-               slug === 'pdf-table-extractor' || slug === 'pdf-form-field-inspector' || slug === 'flatten-pdf') {
+               slug === 'pdf-form-field-inspector' || slug === 'flatten-pdf') {
       addFile('Choose a PDF', 'upFile', 'application/pdf,.pdf');
     } else if (slug === 'image-splitter') {
       addFile('Choose an image', 'upFile', 'image/*');
@@ -2075,7 +2075,6 @@
     if (slug==='pdf-page-duplicator') return duplicatePages(file);
     if (slug==='pdf-reading-order-checker') return readingOrderAudit(file);
     if (slug==='pdf-accessibility-checker') return accessibilityAudit(file);
-    if (slug==='pdf-table-extractor') return extractPdfTables(file);
     if (slug==='pdf-form-field-inspector') return inspectFormFields(file);
     throw new Error('This tool is not enabled in the current build.');
   }
