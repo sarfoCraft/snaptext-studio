@@ -1,9 +1,13 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import os
+import json
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = (ROOT / 'assets/js/home-tool-catalog.json').read_text(encoding='utf-8')
+CATALOG_ROWS = json.loads(CATALOG)
+assert len(CATALOG_ROWS) == 239, f'Expected 239 canonical tool routes, found {len(CATALOG_ROWS)}'
+assert len({row[2] for row in CATALOG_ROWS}) == 239, 'Homepage catalogue contains duplicate routes'
 CASES = [
     ('pentathlon', '/pentathlon-score-calculator/'),
     ('تحويل الوزن من الباوند الى الكيلوغرام', '/ar/pounds-a-kilograms-ar/'),

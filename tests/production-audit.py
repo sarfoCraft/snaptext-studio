@@ -129,11 +129,13 @@ def main():
     except Exception as e:
         record(rows, 'Live XML sitemap can be fetched and parsed', 'FAIL', e)
 
-    # 3. Fetch the 239-tool catalog.
+    # 3. Fetch the 239-route canonical tool catalog.
     cat_status, _, cat_raw = fetch(site + '/assets/js/home-tool-catalog.json', timeout=45)
     catalog = json.loads(cat_raw)
+    catalog_paths = [item[2] for item in catalog]
+    catalog_unique = len(catalog_paths) == len(set(catalog_paths))
     record(rows, 'Tool catalog is reachable', 'PASS' if cat_status == 200 else 'FAIL', cat_status)
-    record(rows, 'Catalog contains the expected 239 tool pages', 'PASS' if len(catalog) == 239 else 'FAIL', f'{len(catalog)} entries')
+    record(rows, 'Catalog contains the expected 239 unique tool routes', 'PASS' if len(catalog) == 239 and catalog_unique else 'FAIL', {'entries': len(catalog), 'unique_routes': len(set(catalog_paths))})
     record(rows, 'All catalog routes appear in the XML sitemap', 'PASS' if all('https://wordtopdf.fun'+item[2] in sitemap_urls for item in catalog) else 'FAIL', {'missing': [item[2] for item in catalog if 'https://wordtopdf.fun'+item[2] not in sitemap_urls][:10]})
 
     # 3. Live browser page smoke across every catalog route.
