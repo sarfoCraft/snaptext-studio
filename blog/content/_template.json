@@ -1,0 +1,86 @@
+{
+  "row": 201,
+  "slug": "example-new-topic-guide",
+  "raw_keyword": "example topic filetype:pdf",
+  "topic": "Example Topic",
+  "focus_keyword": "example topic",
+  "category": "Document & Topic Guides",
+  "volume": "0",
+  "intent": "I",
+  "title": "How to Build a Website for Example Topic: Informational Guide & AI Prompt",
+  "meta_title": "Example Topic Website Guide & AI Prompt | WordToPDF",
+  "meta_description": "Learn how to plan a useful website about example topic, create original information and use a copy-ready AI prompt.",
+  "excerpt": "A practical guide to building a focused website about example topic, explaining the subject, organizing resources and using AI responsibly.",
+  "published": "2026-12-12",
+  "updated": "2026-12-12",
+  "image": "/assets/blog/example-new-topic-guide.svg",
+  "image_alt": "Illustrated guide to example topic website planning and AI prompt",
+  "related_slugs": [],
+  "tools": [
+    "/pdf-reader/",
+    "/pdf-to-word/"
+  ],
+  "content": {
+    "intro": "Write a source-checked introduction for the article.",
+    "quick_answer": "Give a concise, direct answer in two or three sentences.",
+    "why": "### Understand the visitor's intent\\nExplain the specific search intent and what the visitor needs.",
+    "steps": [
+      [
+        "Define the audience",
+        "Describe the audience and task."
+      ],
+      [
+        "Plan the site",
+        "List the pages and navigation."
+      ],
+      [
+        "Verify information",
+        "Use primary sources and original writing."
+      ],
+      [
+        "Design accessibly",
+        "Use semantic HTML, contrast and alt text."
+      ],
+      [
+        "Add features",
+        "Add only useful search, filters or forms."
+      ],
+      [
+        "Publish and maintain",
+        "Test links, metadata and update dates."
+      ]
+    ],
+    "info": [
+      "Write original, topic-specific information paragraph one.",
+      "Write original, topic-specific information paragraph two.",
+      "Add limitations and source verification guidance."
+    ],
+    "pdf_workflow": [
+      "Find the legitimate source and verify the version.",
+      "Read the file and inspect its content.",
+      "Use a suitable converter only when permitted.",
+      "Compare the output with the original."
+    ],
+    "prompt": "Write a detailed, accurate AI website-building prompt for this topic."
+  },
+  "faqs": [
+    {
+      "q": "What should this website include?",
+      "a": "An overview, useful guides, verified sources and accessible navigation."
+    },
+    {
+      "q": "How do I verify a PDF?",
+      "a": "Check the publisher, date, version and official source."
+    },
+    {
+      "q": "Can I convert the PDF?",
+      "a": "When authorized, use a suitable converter and compare the output."
+    },
+    {
+      "q": "What AI prompt should I use?",
+      "a": "Use a prompt that specifies audience, structure, accessibility, SEO and fact-checking."
+    }
+  ],
+  "status": "draft",
+  "editorial_status": "draft-until-source-and-editorial-review"
+}

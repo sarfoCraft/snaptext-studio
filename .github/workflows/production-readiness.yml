@@ -49,7 +49,10 @@ jobs:
           files=[p for p in Path('.').rglob('*.js') if '.git' not in p.parts]
           failures=[]
           for p in files:
-              r=subprocess.run(['node','--check','--input-type=module'],input=p.read_text(),capture_output=True,text=True) if p.parts and p.parts[0]=='functions' else subprocess.run(['node','--check',str(p)],capture_output=True,text=True)
+              if p.parts and p.parts[0]=='functions':
+                  r=subprocess.run(['node','--check','--input-type=module'],input=p.read_text(),capture_output=True,text=True)
+              else:
+                  r=subprocess.run(['node','--check',str(p)],capture_output=True,text=True)
               if r.returncode: failures.append((str(p),r.stderr))
           print(f'Checked {len(files)} JavaScript files; failures={len(failures)}')
           for p,e in failures: print(p,e)
@@ -71,17 +74,23 @@ jobs:
           QA_OUTPUT: qa-artifacts
         run: python tests/tool-page-smoke.py . 2 3
 
-      - name: Run 35 local invoice and PDF engine regression tests
+      - name: Run homepage search and localized catalogue regression tests
+        run: python tests/home-search-regression.py
+
+      - name: Run sports and measurement calculator regression tests
+        run: python tests/measurement-tools-regression.py
+
+      - name: Run PDF and invoice engine regression tests
         env:
           QA_OUTPUT: qa-artifacts
         run: node tests/engine-regression.cjs .
 
-      - name: Run representative browser-level tool workflow tests
+      - name: Run representative browser workflows
         env:
           QA_OUTPUT: qa-artifacts
         run: python tests/representative-tool-regression.py .
 
-      - name: Run static release consistency audit
+      - name: Run static release and SEO audit
         env:
           QA_OUTPUT: qa-artifacts
         run: python tests/release-static-audit.py .
@@ -96,15 +105,26 @@ jobs:
           QA_OUTPUT: qa-artifacts
         run: python tests/tool-ratings-widget-test.py .
 
-      - name: Test Cloudflare ratings API logic
+      - name: Test Cloudflare ratings API
         run: node tests/ratings-api-test.mjs
+
+      - name: Test QFX and OFX parser
+        run: node tests/qfx-parser-test.cjs
+
+      - name: Test CSV export safety and formatting
+        run: node tests/csv-export-test.cjs
+
+      - name: Test new keyword tools in a browser
+        env:
+          CHROMIUM_EXECUTABLE: /usr/bin/chromium
+        run: python tests/new-keyword-tools-browser-test.py
 
       - name: Run strict CSP and dependency-loader tests
         env:
           QA_OUTPUT: qa-artifacts
         run: python tests/csp-and-dependency-test.py
 
-      - name: Run live Cloudflare, browser persistence, dependency and Core Web Vitals audit
+      - name: Run live Cloudflare, SEO, browser persistence, dependency and Core Web Vitals audit
         env:
           SITE_URL: ${{ inputs.site_url }}
           PAGESPEED_API_KEY: ${{ secrets.PAGESPEED_API_KEY }}
@@ -114,7 +134,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: wordtopdf-v1.2.2-production-audit
+          name: wordtopdf-v1.2.4-production-audit
           path: |
             qa-artifacts/
             production-audit-results/

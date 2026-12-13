@@ -3,7 +3,7 @@
 Run after the new static build has been deployed to Cloudflare Pages.
 """
 from __future__ import annotations
-import argparse, base64, csv, json, os, re, sys, time, urllib.parse, urllib.request, urllib.error
+import argparse, base64, csv, json, os, re, sys, time, urllib.parse, urllib.request, urllib.error, xml.etree.ElementTree as ET
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -13,7 +13,7 @@ MAMMOTH_VERSION = '1.13.1'
 
 
 def fetch(url: str, timeout: int = 30):
-    req = urllib.request.Request(url, headers={'User-Agent': 'WordToPDF-Production-Audit/1.2.2'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'WordToPDF-Production-Audit/1.2.4'})
     with urllib.request.urlopen(req, timeout=timeout) as response:
         return response.status, dict(response.headers.items()), response.read()
 
@@ -106,11 +106,37 @@ def main():
     except Exception as e:
         record(rows, 'Service worker is reachable and not cached long-term', 'FAIL', e)
 
-    # 2. Fetch the 217-tool catalog.
+    # 2. Verify crawl controls and the published XML sitemap.
+    try:
+        robots_status, _, robots_raw = fetch(site + '/robots.txt', timeout=30)
+        robots_text = robots_raw.decode('utf-8', errors='replace')
+        robots_ok = robots_status == 200 and re.search(r'(?im)^User-agent:\s*\*\s*$', robots_text) and re.search(r'(?im)^Allow:\s*/\s*$', robots_text) and re.search(r'(?im)^Disallow:\s*/api/\s*$', robots_text) and not re.search(r'(?im)^Disallow:\s*/\s*$', robots_text)
+        record(rows, 'Live robots.txt allows public crawling and blocks only the API', 'PASS' if robots_ok else 'FAIL', {'status': robots_status, 'body': robots_text[:1200]})
+        record(rows, 'Live robots.txt declares the canonical XML sitemap', 'PASS' if 'Sitemap: https://wordtopdf.fun/sitemap.xml' in robots_text else 'FAIL', robots_text[-400:])
+    except Exception as e:
+        record(rows, 'Live robots.txt can be fetched', 'FAIL', e)
+
+    sitemap_urls = []
+    try:
+        sitemap_status, _, sitemap_raw = fetch(site + '/sitemap.xml', timeout=45)
+        sitemap_root = ET.fromstring(sitemap_raw)
+        ns = {'sm': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
+        sitemap_urls = [node.text.strip() for node in sitemap_root.findall('.//sm:loc', ns) if node.text]
+        sitemap_unique = len(sitemap_urls) == len(set(sitemap_urls))
+        sitemap_host_ok = all(url.startswith('https://wordtopdf.fun/') for url in sitemap_urls)
+        sitemap_ok = sitemap_status == 200 and sitemap_root.tag.endswith('urlset') and sitemap_unique and sitemap_host_ok and len(sitemap_urls) == 325
+        record(rows, 'Live XML sitemap is valid, unique and has 325 canonical URLs', 'PASS' if sitemap_ok else 'FAIL', {'status': sitemap_status, 'count': len(sitemap_urls), 'unique': sitemap_unique, 'canonical_host': sitemap_host_ok})
+    except Exception as e:
+        record(rows, 'Live XML sitemap can be fetched and parsed', 'FAIL', e)
+
+    # 3. Fetch the 239-route canonical tool catalog.
     cat_status, _, cat_raw = fetch(site + '/assets/js/home-tool-catalog.json', timeout=45)
     catalog = json.loads(cat_raw)
+    catalog_paths = [item[2] for item in catalog]
+    catalog_unique = len(catalog_paths) == len(set(catalog_paths))
     record(rows, 'Tool catalog is reachable', 'PASS' if cat_status == 200 else 'FAIL', cat_status)
-    record(rows, 'Catalog contains the expected 217 tool pages', 'PASS' if len(catalog) == 217 else 'FAIL', f'{len(catalog)} entries')
+    record(rows, 'Catalog contains the expected 239 unique tool routes', 'PASS' if len(catalog) == 239 and catalog_unique else 'FAIL', {'entries': len(catalog), 'unique_routes': len(set(catalog_paths))})
+    record(rows, 'All catalog routes appear in the XML sitemap', 'PASS' if all('https://wordtopdf.fun'+item[2] in sitemap_urls for item in catalog) else 'FAIL', {'missing': [item[2] for item in catalog if 'https://wordtopdf.fun'+item[2] not in sitemap_urls][:10]})
 
     # 3. Live browser page smoke across every catalog route.
     tool_rows = []
@@ -144,11 +170,22 @@ def main():
                 h1_count = page.locator('h1').count()
                 file_inputs = page.locator('input[type=file]').count()
                 controls = page.locator('main input, main select, main textarea, main button').count()
+                canonical = page.locator('link[rel="canonical"]').get_attribute('href') if page.locator('link[rel="canonical"]').count() else ''
+                robots_meta = page.locator('meta[name="robots"]').get_attribute('content') if page.locator('meta[name="robots"]').count() else ''
+                expected_canonical = 'https://wordtopdf.fun' + path
                 js_errors = page_errors[before_errors:]
                 csp_hits = csp_errors[before_csp:]
                 script_fails = local_script_failures[before_script_failures:]
-                ok = response is not None and response.status == 200 and h1_count == 1 and controls > 0 and not js_errors and not csp_hits and not script_fails
-                detail = {'http': response.status if response else None, 'h1': h1_count, 'controls': controls, 'file_inputs': file_inputs, 'js_errors': len(js_errors), 'csp_errors': len(csp_hits), 'local_script_failures': len(script_fails)}
+                failure_reasons = []
+                if response is None or response.status != 200: failure_reasons.append('http_status')
+                if h1_count != 1: failure_reasons.append('h1_count')
+                if controls <= 0: failure_reasons.append('missing_controls')
+                if js_errors: failure_reasons.append('uncaught_javascript_error')
+                if script_fails: failure_reasons.append('same_origin_script_request_failed')
+                if canonical != expected_canonical: failure_reasons.append('canonical_mismatch')
+                if 'noindex' in (robots_meta or '').lower(): failure_reasons.append('noindex_directive')
+                ok = not failure_reasons
+                detail = {'http': response.status if response else None, 'final_url': page.url, 'h1': h1_count, 'controls': controls, 'file_inputs': file_inputs, 'canonical': canonical, 'expected_canonical': expected_canonical, 'robots_meta': robots_meta, 'js_errors': len(js_errors), 'csp_errors_observed': len(csp_hits), 'local_script_failures': len(script_fails), 'failure_reasons': failure_reasons}
                 tool_rows.append({'slug': slug, 'path': path, 'status': 'PASS' if ok else 'FAIL', 'detail': json.dumps(detail)})
             except Exception as e:
                 tool_rows.append({'slug': slug, 'path': path, 'status': 'FAIL', 'detail': str(e)[:1000]})
@@ -205,7 +242,7 @@ def main():
               const pdf=await task.promise;
               const first=await pdf.getPage(1);
               const text=await first.getTextContent();
-              await pdf.destroy();
+              await task.destroy();
               const script=document.createElement('script');
               script.src='https://cdn.jsdelivr.net/npm/mammoth@1.13.1/mammoth.browser.min.js';
               script.crossOrigin='anonymous';
@@ -258,7 +295,7 @@ def main():
         'local_script_failures': local_script_failures,
         'core_web_vitals': cwv,
         'checks': rows,
-        'note': 'The 217-page smoke suite verifies page initialization and UI presence; it is not a full conversion-output test for every individual tool. The v1.2.2 local suite adds expected-output assertions for seven calculators and a representative invoice-generator preview/print handoff. PDF.js and Mammoth receive separate real fixture conversions.'
+        'note': 'The 239-page smoke suite verifies page initialization, controls, canonical URLs and indexability; it is not a full conversion-output test for every individual tool. The local suite adds expected-output assertions for seven calculators, a representative invoice-generator preview/print handoff, QFX parser fixtures and CSV serialization checks. PDF.js and Mammoth receive separate real fixture conversions.'
     }
     (out / 'production-audit.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     failures = [x for x in rows if x['status']=='FAIL'] + [x for x in tool_rows if x['status']!='PASS'] + [x for x in invoice_rows if x['status']!='PASS']

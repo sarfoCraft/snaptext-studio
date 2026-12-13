@@ -1,0 +1,17 @@
+WordToPDF.fun v1.2.4 patch instructions
+
+1. Back up the repository and work only on the feature branch `fix/v1.2.4-production-seo`.
+2. Extract this patch ZIP into the repository root, preserving the folder structure. Replace existing files when prompted.
+3. Upload/commit the changed files to the feature branch. Do not commit to `main` and do not merge yet.
+4. The `WordToPDF Quality Checks` workflow is configured to run on pushes to feature branches and pull requests to `main`. Review its result and uploaded artifacts.
+5. Fix any red check before merging. The `WordToPDF Production Readiness` workflow remains manual and is intended to run after deployment.
+6. After the pull request is approved and all quality checks pass, merge it into `main`. Cloudflare Pages Git integration should then deploy the updated site.
+7. In Cloudflare, set Caching > Configuration > Browser Cache TTL to Respect Existing Headers, or create a specific `/sw.js` exception that respects the origin header. Purge `/sw.js` after deployment and verify the live response header.
+8. Add an appropriate WAF rate-limit rule for `/api/tool-ratings`.
+9. If ratings are enabled, apply `migrations/0002_add_keyword_tools.sql` once to the existing D1 database and verify the `DB` binding and `RATING_HASH_SECRET` secret.
+10. Run GitHub Actions > WordToPDF Production Readiness against https://wordtopdf.fun and review the robots.txt, sitemap, canonical/indexability, route diagnostics and PageSpeed results.
+11. Use Google Search Console > Indexing > Pages and URL Inspection to verify actual Google indexing. Source-level sitemap checks do not prove that Google has indexed every URL.
+
+The source audit reports 218 canonical tool pages, 313 HTML files and 299 unique XML sitemap URLs. The old `/pdf-table-extractor/` placeholder is retained as a noindex/canonical fallback and also has a 301 rule to `/pdf-to-csv/`.
+
+The patch does not change the site's visual theme, branding or existing canonical tool URLs. The two new tools are `/pdf-to-csv/` and `/qfx-to-pdf/`.

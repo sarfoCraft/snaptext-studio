@@ -1,12 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://wordtopdf.fun/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://wordtopdf.fun/about/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://wordtopdf.fun/add-attachments-to-pdf/</loc>
@@ -697,10 +697,6 @@
     <lastmod>2026-12-10</lastmod>
   </url>
   <url>
-    <loc>https://wordtopdf.fun/pdf-table-extractor/</loc>
-    <lastmod>2026-12-10</lastmod>
-  </url>
-  <url>
     <loc>https://wordtopdf.fun/pdf-to-black-and-white/</loc>
     <lastmod>2026-12-10</lastmod>
   </url>
@@ -790,7 +786,7 @@
   </url>
   <url>
     <loc>https://wordtopdf.fun/privacy-policy/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://wordtopdf.fun/protect-excel/</loc>
@@ -878,7 +874,7 @@
   </url>
   <url>
     <loc>https://wordtopdf.fun/terms/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://wordtopdf.fun/text-case-converter/</loc>
@@ -1191,5 +1187,132 @@
   <url>
     <loc>https://wordtopdf.fun/invoice-data-extractor/</loc>
     <lastmod>2026-12-10</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/pdf-to-csv/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/qfx-to-pdf/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/blog/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/blog/qfx-to-pdf-converter/</loc>
+    <lastmod>2026-12-12</lastmod>
+    <image:image>
+      <image:loc>https://wordtopdf.fun/assets/blog/qfx-to-pdf-converter.webp</image:loc>
+      <image:title>How to Build a QFX-to-PDF Website: Guide &amp; AI Prompt</image:title>
+      <image:caption>Illustrated guide to QFX to PDF converter: website planning, AI prompt and document information</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/blog/pdf-to-csv-converter-free/</loc>
+    <lastmod>2026-12-12</lastmod>
+    <image:image>
+      <image:loc>https://wordtopdf.fun/assets/blog/pdf-to-csv-converter-free.webp</image:loc>
+      <image:title>How to Build a Free PDF-to-CSV Website: Guide &amp; AI Prompt</image:title>
+      <image:caption>Illustrated guide to PDF to CSV converter free: website planning, AI prompt and document information</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/blog/convert-png-to-pdf/</loc>
+    <lastmod>2026-12-12</lastmod>
+    <image:image>
+      <image:loc>https://wordtopdf.fun/assets/blog/convert-png-to-pdf.webp</image:loc>
+      <image:title>How to Build a PNG-to-PDF Website: Guide, AI Prompt &amp; Conversion Tips</image:title>
+      <image:caption>Illustrated guide to convert PNG to PDF: website planning, AI prompt and document information</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/measurement-tools/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/pentathlon-score-calculator/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/pentathlon-calculator/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/pentathlon-points-calculator/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/100m-wind-conversion/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/track-wind-calculator/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/mens-d1-800m-time/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/kg-to-lbs/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/inches-to-mm/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/inch-to-cm/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/inches-to-mm-chart/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/inches-to-cm-chart/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/fluid-oz-to-ml/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/metric-mass-converter/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/mass-to-volume-calculator/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/acres-to-square-feet/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/es/cm-a-pulgadas/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/es/galones-a-litros/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/es/libras-a-kilos/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/ar/pounds-a-kilograms-ar/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/he/kilograms-to-pounds-he/</loc>
+    <lastmod>2026-12-12</lastmod>
+  </url>
+  <url>
+    <loc>https://wordtopdf.fun/zh/ounces-to-pounds-zh/</loc>
+    <lastmod>2026-12-12</lastmod>
   </url>
 </urlset>

@@ -1,0 +1,30 @@
+WORDTOPDF v1.2.4 — GITHUB BROWSER UPLOAD GUIDE
+
+This release is a full source update built from the originally uploaded snaptext-studio-main_2.zip and includes the blog, the 21 sports/measurement calculators, their quality fixes, SEO/legal updates and deployment documentation.
+
+REPOSITORY BRANCH
+fix/v1.2.3-production-seo
+(The branch name is retained for continuity even though the release is v1.2.4.)
+
+RECOMMENDED METHOD
+1. Download WordToPDF_v1.2.4_GitHub_Patch.zip or the eight smaller batches.
+2. Extract each ZIP on your computer. Do not upload the ZIP file itself.
+3. Open the GitHub repository and select fix/v1.2.3-production-seo.
+4. Use Add file > Upload files. Drag the extracted files/folders so paths remain relative to the repository root.
+5. Commit each batch directly to the feature branch. Upload Batch 08 (Infrastructure) last.
+6. Do not merge to main until the GitHub Quality Checks workflow passes and a Cloudflare Pages preview is verified.
+
+BATCH ORDER
+- Batches 01–07: website pages, blog/article content, tool pages and associated images.
+- Batch 08: workflows, scripts, tests, migrations, SEO configuration, legal pages, release files and site-wide infrastructure.
+
+AFTER UPLOAD
+1. Open Actions and confirm WordToPDF Quality Checks succeeds.
+2. Review the pull request diff and Cloudflare Pages preview.
+3. If anonymous ratings are enabled, apply migrations/0003_add_measurement_tool_slugs.sql to the existing D1 database after deployment. Do not expose RATING_HASH_SECRET in source control.
+4. Verify /robots.txt, /sitemap.xml, /ads.txt, /privacy-policy/, /terms/, /blog/ and all 21 calculator routes.
+5. Keep AdSense disabled until the AdSense site status, live ads.txt, certified CMP/TCF and privacy disclosures are verified in the publisher account.
+6. Merge only after preview QA. Then run the manually triggered WordToPDF Production Readiness workflow against https://wordtopdf.fun.
+
+IMPORTANT
+This package does not deploy to Cloudflare, change the live main branch, run D1 migrations or approve an AdSense account. Those actions require access to your GitHub, Cloudflare and Google publisher accounts.
