@@ -113,6 +113,7 @@ check('Retired PDF Table Extractor alias is noindex and canonicalizes to PDF to 
 
 # SEO/indexability and anonymous-rating feature checks.
 catalog=json.loads((ROOT/'assets/js/home-tool-catalog.json').read_text(encoding='utf-8'))
+catalog_paths=[item[2] for item in catalog]
 seo_errors=[]; rating_errors=[]; app_schema_missing=[]
 for item in catalog:
     slug, title, route = item[0], item[1], item[2]
@@ -136,9 +137,9 @@ for item in catalog:
         except Exception:
             pass
     if not any(t in ('SoftwareApplication','WebApplication') for t in types): app_schema_missing.append(slug)
-check('All 245 tool catalog entries are canonical, indexable and included in sitemap',len(catalog)==245 and not seo_errors, f'catalog={len(catalog)} issues={seo_errors[:8]}')
-check('All 245 tool pages include SoftwareApplication/WebApplication schema',not app_schema_missing,app_schema_missing)
-check('All 245 tool pages include anonymous rating widget',not rating_errors,rating_errors[:10])
+check('All 239 tool catalog routes are unique, canonical, indexable and included in sitemap',len(catalog)==239 and len(set(catalog_paths))==239 and not seo_errors, f'catalog={len(catalog)} unique_routes={len(set(catalog_paths))} issues={seo_errors[:8]}')
+check('All 239 tool pages include SoftwareApplication/WebApplication schema',not app_schema_missing,app_schema_missing)
+check('All 239 tool pages include anonymous rating widget',not rating_errors,rating_errors[:10])
 check('Cloudflare D1 ratings function and migration exist',(ROOT/'functions/api/tool-ratings.js').is_file() and (ROOT/'migrations/0001_tool_ratings.sql').is_file())
 check('New tool slugs have an additive D1 migration',all(x in (ROOT/'migrations/0002_add_keyword_tools.sql').read_text(encoding='utf-8') for x in ["('pdf-to-csv')","('qfx-to-pdf')"]))
 ratings_api=(ROOT/'functions/api/tool-ratings.js').read_text(encoding='utf-8')
@@ -154,7 +155,8 @@ check('Rating widget JS and CSS assets exist',(ROOT/'assets/js/tool-ratings.js')
 check('Robots file permits OAI-SearchBot','User-agent: OAI-SearchBot\nAllow: /' in (ROOT/'robots.txt').read_text(encoding='utf-8'))
 
 coverage=list(csv.DictReader((ROOT/'tests/workflow-coverage.csv').open(encoding='utf-8')))
-check('Workflow coverage matrix includes all 245 tools',len(coverage)==245,len(coverage))
+coverage_paths=[x.get('path','') for x in coverage]
+check('Workflow coverage matrix includes each of the 239 catalog routes once',len(coverage)==239 and len(set(coverage_paths))==239 and set(coverage_paths)==set(catalog_paths), f'rows={len(coverage)} unique_paths={len(set(coverage_paths))} missing={sorted(set(catalog_paths)-set(coverage_paths))[:5]} extra={sorted(set(coverage_paths)-set(catalog_paths))[:5]}')
 check('Workflow coverage separates output testing from initialization',all(x.get('page_initialization') in ('PASS','PENDING_RETEST') and x.get('full_conversion_output') in ('PASS','PENDING_TOOL_SPECIFIC_FIXTURE') for x in coverage))
 check('At least seven calculator pages have expected-output assertions',sum(x.get('full_conversion_output')=='PASS' for x in coverage)>=7,sum(x.get('full_conversion_output')=='PASS' for x in coverage))
 check('Representative workflow coverage column exists','representative_workflow' in (coverage[0] if coverage else {}))
@@ -164,7 +166,7 @@ measurement_workflow='python tests/measurement-tools-regression.py' in workflow 
 check('Measurement regression suite is wired into GitHub Actions',measurement_workflow)
 check('Homepage Unicode search regression suite is wired into GitHub Actions','python tests/home-search-regression.py' in workflow and 'python tests/home-search-regression.py' in quality_workflow)
 home_search=(ROOT/'assets/js/home-search.js').read_text(encoding='utf-8')
-check('Homepage search catalog supports 245 tools and localized routes','rows.length!==245' in home_search and 'catalog.length!==245' in home_search and '(?:[a-z]{2}\\/)?' in home_search)
+check('Homepage search validates catalog records and supports localized routes', 'if(!Array.isArray(rows)||!rows.length)' in home_search and "r[2]==='/'+r[0]+'/'" in home_search and '(?:[a-z]{2}\\/)?' in home_search)
 check('Homepage search supports Unicode tool names','\\p{L}' in home_search and 'toLocaleLowerCase' in home_search)
 check('Blank numeric values are rejected rather than converted to zero','const readNumber=' in measurement_js and "String(el.value).trim()===''" in measurement_js)
 check('Pentathlon generated markup has no nested labels','<div class=\"mt-event-field\">' in measurement_js and '<label class=\"mt-check\">' not in measurement_js)
