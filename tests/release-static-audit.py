@@ -37,8 +37,22 @@ required={'pdfjs-dist','mammoth','pdf-lib','tesseract.js','docx','cropperjs','he
 check('Dependency inventory includes all identified direct libraries',required.issubset(set(manifest.get('dependencies',{}))),sorted(required-set(manifest.get('dependencies',{}))))
 check('Dependency entries have pinned versions and license metadata',all(x.get('version') and x.get('license') for x in manifest.get('dependencies',{}).values()))
 
+def is_google_verification_file(path):
+    """A root-level Google ownership proof is a text token, not a site page."""
+    if path.parent != ROOT or not re.fullmatch(r'google[0-9a-f]{16}\.html', path.name):
+        return False
+    token = f'google-site-verification: {path.name}'.encode('ascii')
+    return path.read_bytes() in (token, token + b'\n', token + b'\r\n')
+
+
+all_html = sorted(ROOT.rglob('*.html'))
+verification_files = {p for p in all_html if is_google_verification_file(p)}
+html_files = [p for p in all_html if p not in verification_files]
+if verification_files:
+    print('Verified Google ownership file format:', ', '.join(sorted(p.name for p in verification_files)))
+
 privacy=(ROOT/'privacy-policy/index.html').read_text(encoding='utf-8')
-analytics_pages=[p for p in ROOT.rglob('*.html') if 'assets/js/analytics.js' in p.read_text(encoding='utf-8',errors='ignore')]
+analytics_pages=[p for p in html_files if 'assets/js/analytics.js' in p.read_text(encoding='utf-8',errors='ignore')]
 check('Privacy policy no longer claims Analytics is homepage-only','homepage only' not in privacy.lower() and 'invoice-related tools' in privacy, f'analytics helper included on {len(analytics_pages)} HTML pages')
 consent=(ROOT/'assets/js/consent.js').read_text(encoding='utf-8')
 check('Consent UI uses Privacy choices label',"button('Privacy choices'" in consent and 'Open privacy choices' in consent)
@@ -56,7 +70,7 @@ sw_headers=re.search(r'^/sw\.js\n((?:^[ \t].*\n?)*)',headers,re.M)
 check('Service worker is explicitly no-store',bool(sw_headers and 'Cache-Control: no-store' in sw_headers.group(1)))
 
 bad_breadcrumbs=[]
-for html in ROOT.rglob('*.html'):
+for html in html_files:
     soup=BeautifulSoup(html.read_text(encoding='utf-8',errors='ignore'),'html.parser')
     for tag in soup.select('script[type="application/ld+json"]'):
         try: data=json.loads(tag.string or tag.get_text())
@@ -70,7 +84,6 @@ for html in ROOT.rglob('*.html'):
 check('BreadcrumbList IDs match their page canonical URLs',not bad_breadcrumbs,bad_breadcrumbs[:10])
 
 # Check the published HTML inventory, metadata uniqueness, H1 structure and local references.
-html_files=list(ROOT.rglob('*.html'))
 titles=Counter(); descriptions=Counter(); h1_errors=[]; broken_refs=[]; ref_count=0
 for html in html_files:
     soup=BeautifulSoup(html.read_text(encoding='utf-8',errors='ignore'),'html.parser')
